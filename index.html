@@ -124,13 +124,15 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .heat-text a{pointer-events:auto;color:inherit}.heat-text .nm{font-weight:700;font-size:18px;overflow-wrap:anywhere}
 .heat-text .code{font-size:10px;line-height:1.5;color:inherit;white-space:normal;overflow-wrap:anywhere}
 .heat-text .telegram-link{margin-left:1px;padding:1px}.heat-text .telegram-link svg{width:13px;height:13px}
-.heat-text b{font-size:15px;white-space:nowrap}
+.heat-metrics{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 8px;max-width:100%}
+.heat-return{font-size:15px;font-weight:700;white-space:nowrap}
+.heat-strength{font-size:12px;white-space:nowrap;opacity:.85}
 .heat-dense .heat-text{padding:3px;gap:1px}.heat-dense .nm{font-size:14px}.heat-dense .code{font-size:8px}
-.heat-dense .heat-text b{font-size:12px}
-.heat-mini .heat-text{padding:2px;gap:1px;font-size:12px;overflow-wrap:anywhere}.heat-mini .heat-text b{font-size:10px}
+.heat-dense .heat-return{font-size:12px}.heat-dense .heat-strength{font-size:10px}
+.heat-mini .heat-text{padding:2px;gap:1px;font-size:12px;overflow-wrap:anywhere}.heat-mini .heat-return{font-size:10px}.heat-mini .heat-strength{font-size:9px}
 .heat-mini .heat-text>span{font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .heat-detail{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:10px 12px;border-top:1px solid var(--line);min-height:58px}
-.heat-detail .nm{font-weight:700;font-size:18px}.heat-detail .code{font-size:11px}.heat-detail b{font-size:16px}
+.heat-detail .nm{font-weight:700;font-size:18px}.heat-detail .code{font-size:11px}.heat-detail .heat-return{font-size:16px}.heat-detail .heat-strength{font-size:13px}
 .heat-detail .heat-extra{color:var(--muted)}
 .heat-zero{padding:8px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
 .heat-zero .chips{margin-top:7px}.heat-zero button{cursor:pointer;white-space:normal;text-align:left}
@@ -1261,9 +1263,12 @@ function strengthMapRows(rows,dailyRows=[]){
   const returns=new Map(dailyRows.map(r=>[r.t,r.r1]));
   return rows.map(r=>{const change=returns.has(r.t)?returns.get(r.t):r.r1;return {t:r.t,n:r.n||r.t,m:r.m,s:r.s!=null&&Number.isFinite(r.s)?r.s:null,r1:Number.isFinite(change)?change:null,extra:r.extra||""}});
 }
+function strengthFigures(row,label,tile=false,showStrength=true){
+  return `<div class="heat-metrics"><b class="heat-return${tile?"":" "+cls(row.r1)}" title="당일 상승률" aria-label="당일 상승률 ${fP(row.r1,2)}">${fP(row.r1,2)}</b>${showStrength?`<span class="heat-strength" title="${esc(label)}" aria-label="${esc(label)} ${fP(row.s,4,false)}">${fP(row.s,4,false)}</span>`:""}</div>`;
+}
 function strengthCard(row,label,tile=false){
   const links=html=>tile?html.replace(/<a /g,'<a tabindex="-1" '):html;
-  return `<span class="nm">${links(stockLink(row.t,row.n))}</span><span class="code">${links(stockCodeLink(row.t,row.m,row.n))}</span><b title="${esc(label)}">${fP(row.s,4,false)}</b>${row.extra&&!tile?`<span class="heat-extra">${esc(row.extra)}</span>`:""}`;
+  return `<span class="nm">${links(stockLink(row.t,row.n))}</span><span class="code">${links(stockCodeLink(row.t,row.m,row.n))}</span>${strengthFigures(row,label,tile)}${row.extra&&!tile?`<span class="heat-extra">${esc(row.extra)}</span>`:""}`;
 }
 function selectStrengthTile(model,index){
   const row=model.rows[index];if(!row)return;
@@ -1285,8 +1290,8 @@ function drawStrengthMap(model){
   const stage=model.box.querySelector(".heat-stage"),w=width*model.zoom,h=height*model.zoom,rects=strengthRects(model.rows,w,h);
   stage.style.width=w+"px";stage.style.height=h+"px";model.order=rects.map(r=>r.i);
   stage.innerHTML=rects.map(rect=>{
-    const r=model.rows[rect.i],tiny=rect.w<70||rect.h<80,dot=rect.w<30||rect.h<28;
-    const content=dot?"":tiny?`<span>${esc(r.n)}</span>${rect.h>=45?`<b>${fP(r.s,4,false)}</b>`:""}`:strengthCard(r,model.label,true);
+    const r=model.rows[rect.i],tiny=rect.w<80||rect.h<80,dot=rect.w<30||rect.h<28;
+    const content=dot?"":tiny?`<span>${esc(r.n)}</span>${rect.h>=45?strengthFigures(r,model.label,true,rect.h>=64):""}`:strengthCard(r,model.label,true);
     const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${fP(r.s,4,false)} · 당일 상승률 ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
     return `<div class="heat-tile${tiny?" heat-mini":rect.w<110||rect.h<110?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)}"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
   }).join("");
@@ -1306,7 +1311,7 @@ function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",empt
   const open=old?.open!==false;model.open=open;
   if(!clean.length){box.onclick=box.onkeydown=null;box.innerHTML=`<div class="heat-empty">${esc(empty)}</div>`;return}
   const zeros=clean.map((r,i)=>({...r,i})).filter(r=>r.s==null||r.s===0);
-  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">강도맵 · ${clean.length}종목</summary><div class="heat-tools"><span>면적: 설정 강도 절댓값</span><span>색: 당일 상승률</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다.</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
+  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">강도맵 · ${clean.length}종목</summary><div class="heat-tools"><span>면적·작은 숫자: 설정 강도</span><span>색·큰 숫자: 당일 상승률</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다.</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
   box.querySelector(".heat-box").ontoggle=e=>{model.open=e.currentTarget.open;if(model.open)scheduleStrengthMaps()};
   box.onclick=e=>{
     if(e.target.closest("a"))return;
