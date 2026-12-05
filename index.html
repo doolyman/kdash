@@ -1267,14 +1267,20 @@ function strengthRects(rows,width,height){
 }
 // 모든 표에 같은 등락률 기준을 적용하며 10% 이상도 30%까지 구분한다.
 const strengthColorStops=[0,1,3,5,10,20,30];
-const strengthColorRise=[[60,60,60],[112,46,65],[162,34,56],[202,35,38],[214,62,14],[185,83,0],[154,100,0]];
-const strengthColorFall=[[60,60,60],[47,65,112],[30,78,160],[15,100,190],[0,118,176],[0,128,155],[0,126,131]];
-function strengthTileColor(change){
-  if(!Number.isFinite(change)||change===0)return "#3c3c3c";
+const strengthColorRise=[[255,227,232],[255,196,206],[247,149,166],[239,107,128],[220,47,69],[190,24,47],[153,13,35]];
+const strengthColorFall=[[225,238,255],[191,218,255],[148,192,249],[104,162,238],[48,121,217],[23,87,180],[12,59,139]];
+function strengthTileRgb(change){
+  if(!Number.isFinite(change)||change===0)return [224,227,232];
   const magnitude=Math.min(30,Math.abs(change)),palette=change<0?strengthColorFall:strengthColorRise;
   let end=1;while(magnitude>strengthColorStops[end])end++;
   const start=end-1,ratio=(magnitude-strengthColorStops[start])/(strengthColorStops[end]-strengthColorStops[start]);
-  return `rgb(${palette[start].map((value,i)=>Math.round(value+(palette[end][i]-value)*ratio)).join(",")})`;
+  return palette[start].map((value,i)=>Math.round(value+(palette[end][i]-value)*ratio));
+}
+function strengthTileColor(change){return `rgb(${strengthTileRgb(change).join(",")})`}
+function strengthTileInk(change){
+  const rgb=strengthTileRgb(change).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});
+  const light=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+  return light>.179?"#000":"#fff";
 }
 function strengthNameSize(name,width,height,measure){
   const chars=Array.from(String(name)),min=12,max=Math.min(18,Math.floor(height/1.2));
@@ -1328,7 +1334,7 @@ function drawStrengthMap(model){
     const remaining=rect.h-2*pad-size*1.2-1;
     const content=!size?"":compact?`<span class="nm">${stockLink(r.t,r.n).replace(/<a /g,'<a tabindex="-1" ')}</span>${remaining>=13?strengthFigures(r,model.label,true,remaining>=26):""}`:strengthCard(r,model.label,true);
     const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${fP(r.s,4,false)} · 당일 상승률 ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
-    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};--heat-name-size:${size||12}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
+    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size||12}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
   }).join("");
   if(!rects.length)stage.innerHTML='<div class="heat-empty">강도가 0인 종목은 면적이 없습니다. 아래 목록에서 확인하세요.</div>';
   let selected=model.rows.findIndex(r=>r.t===model.selected);if(selected<0)selected=model.order[0]??0;
