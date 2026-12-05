@@ -108,7 +108,7 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .names-dialog::backdrop{background:#62656b}
 .names-text{margin:0;font-size:24px;line-height:1.7;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;user-select:text}
 .strength-map{min-width:0;margin:8px 0 12px}
-#lists .strength-map{margin:0 10px 12px}
+#lists .strength-map,#streaks .strength-map{margin:0 10px 12px}
 .heat-box{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
 .heat-box>summary{padding:9px 11px;cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)}
 .heat-tools{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;padding:0 10px 8px;font-size:11px;color:var(--muted)}
@@ -1353,10 +1353,11 @@ function strengthTileName(name,width,height,measure,reserve=0){
 }
 function strengthMapRows(rows,dailyRows=[]){
   const returns=new Map(dailyRows.map(r=>[r.t,r.r1]));
-  return rows.map(r=>{const change=returns.has(r.t)?returns.get(r.t):r.r1;return {t:r.t,n:r.n||r.t,m:r.m,s:r.s!=null&&Number.isFinite(r.s)?r.s:null,r1:Number.isFinite(change)?change:null,extra:r.extra||""}});
+  return rows.map(r=>{const change=returns.has(r.t)?returns.get(r.t):r.r1;return {t:r.t,n:r.n||r.t,m:r.m,s:r.s!=null&&Number.isFinite(r.s)?r.s:null,days:Number.isFinite(r.days)?r.days:null,r1:Number.isFinite(change)?change:null,extra:r.extra||""}});
 }
+function strengthMapValue(row){return row.days!=null?`${fN(row.days)}일`:fP(row.s,4,false)}
 function strengthFigures(row,label,tile=false,showStrength=true){
-  return `<div class="heat-metrics"><b class="heat-return${tile?"":" "+cls(row.r1)}" title="당일 상승률" aria-label="당일 상승률 ${fP(row.r1,2)}">${fP(row.r1,2)}</b>${showStrength?`<span class="heat-strength" title="${esc(label)}" aria-label="${esc(label)} ${fP(row.s,4,false)}">${fP(row.s,4,false)}</span>`:""}</div>`;
+  return `<div class="heat-metrics"><b class="heat-return${tile?"":" "+cls(row.r1)}" title="당일 상승률" aria-label="당일 상승률 ${fP(row.r1,2)}">${fP(row.r1,2)}</b>${showStrength?`<span class="heat-strength" title="${esc(label)}" aria-label="${esc(label)} ${strengthMapValue(row)}">${strengthMapValue(row)}</span>`:""}</div>`;
 }
 function strengthCard(row,label,tile=false,displayName=row.n){
   const links=html=>tile?html.replace(/<a /g,'<a tabindex="-1" '):html;
@@ -1393,7 +1394,7 @@ function drawStrengthMap(model){
     const fit=strengthTileName(r.n,rect.w-2*pad,rect.h-2*pad,measure,rect.w>=90&&rect.h>=100?76:20);
     const size=fit?.size||9,space=rect.h-2*pad-(fit?.height||rect.h)-1;
     const content=!fit?"":space>=76&&rect.w>=90?strengthCard(r,model.label,true,fit.text):`<span class="nm">${stockLink(r.t,r.n,"namuh",fit.text).replace(/<a /g,'<a tabindex="-1" ')}</span>${space>=20?strengthFigures(r,model.label,true,space>=38):""}`;
-    const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${fP(r.s,4,false)} · 당일 상승률 ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
+    const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${strengthMapValue(r)} · 당일 상승률 ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
     return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size}px;--heat-pad:${pad}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
   }).join("");
   if(!rects.length)stage.innerHTML=`<div class="heat-empty">${model.adaptive?"표시할 면적이 없거나 이름을 담을 공간이 부족합니다. 아래 표에서 확인하세요.":"강도가 0인 종목은 면적이 없습니다. 아래 목록에서 확인하세요."}</div>`;
@@ -1404,7 +1405,7 @@ function scheduleStrengthMaps(){
   if(strengthMapFrame!==null)return;
   strengthMapFrame=requestAnimationFrame(()=>{strengthMapFrame=null;for(const [id,model] of strengthMaps){if(!model.box.isConnected){model.observer?.disconnect();strengthMaps.delete(id)}else drawStrengthMap(model)}});
 }
-function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",empty="조건에 맞는 종목이 없습니다."}={}){
+function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",metric="strength",empty="조건에 맞는 종목이 없습니다."}={}){
   const box=document.getElementById(id);if(!box)return;
   const old=strengthMaps.get(id);old?.observer?.disconnect();
   const clean=strengthMapRows(rows,st.D?.daily_stocks?.rows||[]),adaptive=id==="appMap"||id==="cumMap";
@@ -1413,7 +1414,7 @@ function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",empt
   const open=old?.open!==false;model.open=open;
   if(!clean.length){box.onclick=box.onkeydown=null;box.innerHTML=`<div class="heat-empty">${esc(empty)}</div>`;return}
   const zeros=clean.map((r,i)=>({...r,i})).filter(r=>r.s==null||r.s===0);
-  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">강도맵 · <span class="heat-count">${clean.length}종목</span></summary><div class="heat-tools"><span>면적·작은 숫자: 설정 강도</span><span>색·큰 숫자: 당일 상승률</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">${adaptive?"강도 큰 종목부터 · 이름 가독성에 따라 개수 자동 조절 (100개 기준)":"작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다."}</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
+  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">${metric==="days"?"연속일수맵":"강도맵"} · <span class="heat-count">${clean.length}종목</span></summary><div class="heat-tools"><span>면적·작은 숫자: ${metric==="days"?esc(label):"설정 강도"}</span><span>색·큰 숫자: 당일 상승률</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">${adaptive?"강도 큰 종목부터 · 이름 가독성에 따라 개수 자동 조절 (100개 기준)":"작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다."}</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
   box.querySelector(".heat-box").ontoggle=e=>{model.open=e.currentTarget.open;if(model.open)scheduleStrengthMaps()};
   box.onclick=e=>{
     if(e.target.closest("a"))return;
@@ -1632,6 +1633,13 @@ async function streakCombo(S,sel,basis="cap"){
   if(!location.protocol.startsWith("http"))return null;
   try{const r=await fetch(`/api/streaks?date=${st.D.date}&sel=${sel}&tol=${st.stkTol}&gap=${st.stkGap}&side=${side}&basis=${basis}`);if(!r.ok)return null;return stkCache[key]=await r.json()}catch(e){return null}
 }
+function streakMapRows(result,sel,kind,limit){
+  const tk=result?.tk||{};
+  return (result?.combos[sel]?.[kind]||[]).slice(0,limit).map(([t,days,amt,strength])=>{
+    const info=tk[t]||[t,null,null];
+    return {t,n:info[0],m:info[2],s:days,days,extra:`누적 강도 ${fP(strength,4,false)}`};
+  });
+}
 function renderStreaks(){
   const S=st.D.streaks;
   if(!S||!S.combos||S.parts.length!==7){streakRenderJob=null;$("#stkParts").innerHTML="";$("#streaks").innerHTML='<div class="empty">데이터 갱신(다시 계산) 후 나타납니다.</div>';return}
@@ -1656,13 +1664,14 @@ function renderStreaks(){
     if(st.D.date!==date||st.stkSel!==sel||(st.stkSide||"buy")!==side||`${st.stkTol}|${st.stkGap}`!==rule||volumeMode("stk_e")!==(basisE==="volume")||volumeMode("stk_c")!==(basisC==="volume"))return;
     if(!R){$("#streaks").innerHTML='<div class="empty">이 조합·규칙은 PC에서 open_dashboard.bat 으로 열었을 때 계산됩니다. (사모·연기금·투신으로 만든 조합과 전체 체크는, 규칙 0·0 이면 휴대폰에서도 바로 볼 수 있습니다)</div>';return}
     const n=st.listN;
-    const tb=(title,result,tagc,id,kind)=>{const rows=(result?.combos[sel]?.[kind]||[]).slice(0,n),tk=result?.tk||{};return `<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><div class="title-actions"><h3>${title} 상위${rows.length}</h3><button type="button" class="ib names-button" data-names-from="${id}">종목명 모아보기</button></div>${strengthCheckbox(id)}</div><div class="scroll-y"><table id="${id}">
+    const tb=(title,result,tagc,id,kind)=>{const rows=(result?.combos[sel]?.[kind]||[]).slice(0,n),tk=result?.tk||{};return `<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><div class="title-actions"><h3>${title} 상위${rows.length}</h3><button type="button" class="ib names-button" data-names-from="${id}">종목명 모아보기</button></div>${strengthCheckbox(id)}</div><div class="strength-map" id="${id}Map"></div><div class="scroll-y"><table id="${id}">
       <tr><th class="c">순위</th><th class="l">종목</th><th class="l">연속<br><span class="sub">시작일</span></th><th>누적 ${word}<br><span class="sub">백만원 · 시총</span></th><th>누적<br>강도</th><th>시작일 종가 대비<br><span class="sub">피·닥 대비</span></th></tr>
       ${rows.map(([t,days,amt,s,d0,ret,skip],i)=>{const k=tk[t]||[t,null,null];return `<tr><td class="c mut">${i+1}</td><td class="l"><span class="nm">${stockLink(t,k[0])}</span><div class="code">${stockCodeLink(t,k[2],k[0])}</div></td>
       <td class="l" data-sort="${days}"><div class="stack l"><span class="chip ${days>=R.confirm?"c-ok":tagc}">${days}일</span><span class="sub">${d0?d0.slice(5):""}~${skip?` · ${opposite} ${skip}일 포함`:""}</span></div></td>
       <td><div class="stack"><span>${fN(amt)}</span><span class="sub">시총 ${fN(k[1])}억</span></div></td><td class="${buy?"up":"dn"}"><b>${fN(s,2)}</b></td>
       <td>${relCell(ret,d0,date)}</td></tr>`}).join("")||'<tr><td colspan="6" class="empty">해당 종목 없음</td></tr>'}</table></div></div>`};
     $("#streaks").innerHTML=tb("1일 이상 연속 · 누적 강도순",E,"c-warn","stk_e","run")+tb(`${R.confirm}일 이상 연속 · 지속 확인`,C,"c-ok","stk_c","conf");
+    for(const [id,result,kind] of [["stk_e",E,"run"],["stk_c",C,"conf"]])renderStrengthMap(id+"Map",streakMapRows(result,sel,kind,n),{metric:"days",label:`연속 ${buy?"매수":"매도"}일수`,side,note:"각 표의 선택 기관·연속 규칙·상위 개수 적용 · 면적은 연속 일수, 색은 선택일 당일 상승률"});
     applySorts();
   });
 }
