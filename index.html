@@ -130,7 +130,8 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .heat-dense .heat-text{padding:3px;gap:1px}.heat-dense .nm{font-size:14px}.heat-dense .code{font-size:8px}
 .heat-dense .heat-return{font-size:12px}.heat-dense .heat-strength{font-size:10px}
 .heat-mini .heat-text{padding:2px;gap:1px;font-size:12px;overflow-wrap:anywhere}.heat-mini .heat-return{font-size:10px}.heat-mini .heat-strength{font-size:9px}
-.heat-mini .heat-text>span{font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.heat-tile .nm{display:block;width:100%;min-width:0;font-size:var(--heat-name-size,18px);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heat-tile .nm a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .heat-detail{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:10px 12px;border-top:1px solid var(--line);min-height:58px}
 .heat-detail .nm{font-weight:700;font-size:18px}.heat-detail .code{font-size:11px}.heat-detail .heat-return{font-size:16px}.heat-detail .heat-strength{font-size:13px}
 .heat-detail .heat-extra{color:var(--muted)}
@@ -1269,6 +1270,18 @@ function strengthTileColor(change){
   const ratio=Math.min(1,Math.abs(change)/10);
   return `hsl(${change<0?215:3} ${20+60*ratio}% ${39-13*ratio}%)`;
 }
+function strengthNameSize(name,width,height,measure){
+  const chars=Array.from(String(name)),min=12,max=Math.min(18,Math.floor(height/1.2));
+  if(!chars.length||max<min||!(width>0))return 0;
+  // 말줄임표 앞에 최소 세 글자가 읽히는 칸만 이름을 표시한다.
+  const minimum=chars.slice(0,3).join("")+(chars.length>3?"…":"");
+  const full=chars.join("");
+  if(Math.min(measure(full,min),measure(minimum,min))>width)return 0;
+  const unit=measure(full,min)/min;
+  let size=Math.max(min,Math.min(max,Math.floor(width/unit)));
+  while(size>min&&measure(full,size)>width)size--;
+  return size;
+}
 function strengthMapRows(rows,dailyRows=[]){
   const returns=new Map(dailyRows.map(r=>[r.t,r.r1]));
   return rows.map(r=>{const change=returns.has(r.t)?returns.get(r.t):r.r1;return {t:r.t,n:r.n||r.t,m:r.m,s:r.s!=null&&Number.isFinite(r.s)?r.s:null,r1:Number.isFinite(change)?change:null,extra:r.extra||""}});
@@ -1299,11 +1312,17 @@ function drawStrengthMap(model){
   model.dirty=false;model.drawKey=key;
   const stage=model.box.querySelector(".heat-stage"),w=width*model.zoom,h=height*model.zoom,rects=strengthRects(model.rows,w,h);
   stage.style.width=w+"px";stage.style.height=h+"px";model.order=rects.map(r=>r.i);
+  const canvas=document.createElement("canvas").getContext("2d"),family=getComputedStyle(stage).fontFamily;
+  const measure=(text,size)=>{canvas.font=`700 ${size}px ${family}`;return canvas.measureText(text).width};
   stage.innerHTML=rects.map(rect=>{
-    const r=model.rows[rect.i],tiny=rect.w<80||rect.h<80,dot=rect.w<30||rect.h<28;
-    const content=dot?"":tiny?`<span>${esc(r.n)}</span>${rect.h>=45?strengthFigures(r,model.label,true,rect.h>=64):""}`:strengthCard(r,model.label,true);
+    const r=model.rows[rect.i],dense=rect.w<110||rect.h<110;
+    let compact=rect.w<80||rect.h<100,pad=compact?2:dense?3:5;
+    let size=strengthNameSize(r.n,rect.w-2*pad,rect.h-2*pad-(compact?0:60),measure);
+    if(!size&&!compact){compact=true;pad=2;size=strengthNameSize(r.n,rect.w-4,rect.h-4,measure)}
+    const remaining=rect.h-2*pad-size*1.2-1;
+    const content=!size?"":compact?`<span class="nm">${stockLink(r.t,r.n).replace(/<a /g,'<a tabindex="-1" ')}</span>${remaining>=13?strengthFigures(r,model.label,true,remaining>=26):""}`:strengthCard(r,model.label,true);
     const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${fP(r.s,4,false)} · 당일 상승률 ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
-    return `<div class="heat-tile${tiny?" heat-mini":rect.w<110||rect.h<110?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)}"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
+    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};--heat-name-size:${size||12}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
   }).join("");
   if(!rects.length)stage.innerHTML='<div class="heat-empty">강도가 0인 종목은 면적이 없습니다. 아래 목록에서 확인하세요.</div>';
   let selected=model.rows.findIndex(r=>r.t===model.selected);if(selected<0)selected=model.order[0]??0;
@@ -1338,6 +1357,9 @@ function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",empt
   scheduleStrengthMaps();
 }
 addEventListener("resize",scheduleStrengthMaps);
+function refreshStrengthNames(){for(const model of strengthMaps.values())model.dirty=true;scheduleStrengthMaps()}
+document.fonts?.ready.then(refreshStrengthNames);
+document.fonts?.addEventListener("loadingdone",refreshStrengthNames);
 
 /* ===== 수급 ===== */
 /* sim: 모두 >0, sum: 모두 >=0·합산 >0(기본), net: 매도 포함 부호 있는 순합산. */
