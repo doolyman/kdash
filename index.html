@@ -116,6 +116,13 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .heat-note{flex-basis:100%;font-size:10px;line-height:1.5}
 .heat-scroll{height:clamp(320px,45vw,500px);overflow:auto;scrollbar-gutter:stable;background:var(--panel2)}
 .heat-stage{position:relative;isolation:isolate;min-width:0}
+/* 차트의 의미 있는 색은 브라우저의 자동 다크 변환에서 제외한다. */
+.heat-stage,.heat-detail{color-scheme:only light;forced-color-adjust:none}
+.heat-text,.heat-text a,.heat-detail,.heat-detail a,.heat-detail .nm,.heat-detail .code,.heat-detail .heat-return,.heat-detail .heat-strength,.heat-detail .heat-extra{
+  color:#fff!important;-webkit-text-fill-color:#fff;-webkit-text-stroke:.4px #000;paint-order:stroke fill;
+  text-shadow:-.5px 0 0 #000,.5px 0 0 #000,0 -.5px 0 #000,0 .5px 0 #000;
+}
+.heat-text .heat-strength,.heat-detail .heat-strength{opacity:1}
 .heat-tile{position:absolute;overflow:hidden;outline:1px solid var(--panel);outline-offset:-1px;color:#fff}
 .heat-tile.selected{box-shadow:inset 0 0 0 2px #ffd36a}
 .heat-pick{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;color:inherit}
@@ -1322,11 +1329,7 @@ function strengthTileRgb(change){
   return palette[start].map((value,i)=>Math.round(value+(palette[end][i]-value)*ratio));
 }
 function strengthTileColor(change){return `rgb(${strengthTileRgb(change).join(",")})`}
-function strengthTileInk(change){
-  const rgb=strengthTileRgb(change).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});
-  const light=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
-  return light>.179?"#000":"#fff";
-}
+function strengthTileInk(){return "#fff"}
 function strengthTileName(name,width,height,measure,reserve=0){
   const chars=Array.from(String(name));
   if(!chars.length)return null;
