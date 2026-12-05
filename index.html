@@ -861,7 +861,20 @@ document.addEventListener("change",e=>{const input=e.target.closest("input[data-
 
 /* 비공개 모바일 사이트: 마지막 자료·항목 유지, 필요한 공유 파일과 표만 준비한다. */
 const sharedLoads=new Map(),sectionJobs=new Map();
-let lazyObserver=null,lazyEpoch=0;
+let lazyObserver=null,lazyEpoch=0,lazyWatch=0,navPending=0;
+function pauseLazyObserver(){lazyWatch++;lazyObserver?.disconnect()}
+function resumeLazyObserver(){
+  pauseLazyObserver();
+  if(!st.lazy||navPending||typeof IntersectionObserver!=="function")return;
+  const watch=lazyWatch,epoch=lazyEpoch;
+  // 고정 메뉴 뒤에 가려진 이전 섹션은 화면에 들어온 것으로 보지 않는다.
+  const inset=Math.ceil(document.getElementById("topBar").getBoundingClientRect().bottom+12);
+  lazyObserver=new IntersectionObserver(entries=>{
+    if(watch!==lazyWatch||epoch!==lazyEpoch||navPending)return;
+    entries.filter(e=>e.isIntersecting).forEach(e=>ensureSection(e.target.id));
+  },{rootMargin:`-${inset}px 0px 0px 0px`});
+  document.querySelectorAll("main section.sec").forEach(section=>lazyObserver.observe(section));
+}
 function validSection(id){return ["market","sector","flow","appearance","cumulative","streak","daily-rise","watch","track"].includes(id)?id:"market"}
 function rememberSection(id){st.section=validSection(id);if(st.lazy)store.set("lastSection_v1",st.section)}
 function sharedFile(name){
@@ -893,7 +906,7 @@ async function ensureSection(id){
   sectionJobs.set(id,job);return job;
 }
 async function renderLazy(){
-  lazyObserver?.disconnect();lazyEpoch++;sectionJobs.clear();
+  pauseLazyObserver();lazyEpoch++;sectionJobs.clear();
   document.querySelectorAll("main section.sec").forEach(section=>{
     if(section.id==="daily-rise"&&!riseIsOpen()){renderDailyStocks();return}
     section.dataset.lazy="pending";
@@ -902,10 +915,7 @@ async function renderLazy(){
   });
   const id=validSection(st.section);await ensureSection(id);
   document.getElementById(id).scrollIntoView({block:"start"});
-  if(typeof IntersectionObserver==="function"){
-    lazyObserver=new IntersectionObserver(entries=>{entries.filter(e=>e.isIntersecting).forEach(e=>ensureSection(e.target.id))},{rootMargin:"0px"});
-    document.querySelectorAll("main section.sec").forEach(section=>lazyObserver.observe(section));
-  }
+  resumeLazyObserver();
 }
 async function refreshMobile(){
   const b=$("#upd");if(b.disabled)return;
@@ -1793,6 +1803,7 @@ document.addEventListener("click",e=>{
 /* 고정 메뉴 · 스크롤 방향에 따른 상단 정보 · 하위 항목 이동 */
 const secs=["market","sector","flow","appearance","cumulative","streak","daily-rise","watch","track"];
 let subnavSection=null,navRequest=0,headerScrollY=Math.max(0,window.scrollY||0),headerFrame=null;
+function highlightSection(id){document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+id))}
 function syncHeaderSpace(){
   const bar=$("#topBar"),top=$("#barControls"),nav=$("#navWrap");
   const inset=Math.max(0,bar.getBoundingClientRect().top);
@@ -1812,7 +1823,7 @@ function subnavItems(id){
   return ({
     market:[["market","시장 요약"],["marketIndex","지수 등락률"],["marketRisk","증시자금 위험도"],["marketTrade","거래대금 추이"],["marketFunds","증시자금 추이"]],
     sector:[["sector","섹터 순위"],["sectorTrend","섹터 추세"],["secTbl","섹터 순위표"],["sectorLeaders","주도섹터 트렌드"]],
-    flow:[["flow",$("#simTitle").textContent],["secTopTitle","섹터 TOP 7"],...INV.map(k=>["lst_"+k,k+" "+(st.listSides?.[k]==="sell"?"순매도":"순매수")+" 상위"])],
+    flow:[["simTitle",$("#simTitle").textContent],["secTopTitle","섹터 TOP 7"],...INV.map(k=>["lst_"+k,k+" "+(st.listSides?.[k]==="sell"?"순매도":"순매수")+" 상위"])],
     streak:[["stk_e","1일 이상 연속 "+stkWord],["stk_c",(st.D?.streaks?.confirm||5)+"일 이상 연속 "+stkWord]],
     watch:[["watch","관심종목"],...(window.KD_WATCH?.companies||[{t:"086670",n:"비엠티"},{t:"041830",n:"인바디"}]).map(c=>["watchDetail",c.n+" 월별 수출",c.t])],
     track:[["track","매집 추적 중"],["trackCompare","사후검증 비교"],["trackResults","감지 성과 검증"]]
@@ -1835,26 +1846,45 @@ function openSubnav(id,items){
 }
 async function navigateSection(id,target=id,ticker=null){
   const request=++navRequest;closeSubnav();rememberSection(id);
-  if(st.lazy&&st.D)await ensureSection(id);
-  if(request!==navRequest)return;
-  if(id==="streak"&&streakRenderJob)await streakRenderJob;
-  if(request!==navRequest)return;
-  if(ticker&&st.D&&window.KD_WATCH?.companies.some(c=>c.t===ticker)){
-    st.watchTicker=ticker;st.watchProduct="";store.set("watchTicker_v1",ticker);renderWatch();applySorts();
+  navPending=request;pauseLazyObserver();
+  try{
+    if(st.lazy&&st.D){
+      await ensureSection(id);
+      if(request!==navRequest)return;
+      // 이미 불러오는 중인 위쪽 자료의 펼치기가 끝나기 전에 좌표를 정하지 않는다.
+      await Promise.all(secs.slice(0,secs.indexOf(id)).map(key=>sectionJobs.get(key)));
+    }
+    if(request!==navRequest)return;
+    if(id==="streak"&&streakRenderJob)await streakRenderJob;
+    if(request!==navRequest)return;
+    if(ticker&&st.D&&window.KD_WATCH?.companies.some(c=>c.t===ticker)){
+      st.watchTicker=ticker;st.watchProduct="";store.set("watchTicker_v1",ticker);renderWatch();applySorts();
+    }
+    // 표 높이와 시각화가 다음 프레임에 정리된 뒤 실제 목적지를 측정한다.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(request!==navRequest)return;
+    const section=document.getElementById(id);
+    let el=document.getElementById(target);
+    if(!el||el.hidden||!section.contains(el))el=section;
+    if(el===section)el=section.querySelector("h2")||section;
+    if(el.tagName==="TABLE")el=el.closest(".tw")||el;
+    const position=el.getBoundingClientRect().top+window.scrollY;
+    setHeaderCompact(position>window.scrollY);
+    const gap=$("#topBar").getBoundingClientRect().bottom+12;
+    const top=Math.max(0,position-gap);
+    // 중간 섹션을 통과하는 부드러운 스크롤 대신 완성된 목적지로 바로 이동한다.
+    window.scrollTo({top,behavior:"instant"});
+    headerScrollY=Math.max(0,window.scrollY);
+    rememberSection(id);
+    highlightSection(id);
+    el.setAttribute("tabindex","-1");el.focus({preventScroll:true});
+  }finally{
+    if(navPending===request){navPending=0;resumeLazyObserver()}
   }
-  let el=document.getElementById(target);
-  if(!el||el.hidden)el=document.getElementById(id);
-  if(el.tagName==="TABLE")el=el.closest(".tw")||el;
-  const position=el.getBoundingClientRect().top+window.scrollY;
-  setHeaderCompact(position>window.scrollY);
-  const gap=$("#topBar").getBoundingClientRect().bottom+12;
-  const top=Math.max(0,position-gap);
-  headerScrollY=Math.max(0,window.scrollY);
-  window.scrollTo({top,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
-  el.setAttribute("tabindex","-1");el.focus({preventScroll:true});
 }
 function updateHeaderScroll(){
   headerFrame=null;
+  if(navPending)return;
   const max=Math.max(0,document.documentElement.scrollHeight-window.innerHeight),y=Math.min(max,Math.max(0,window.scrollY||0));
   const delta=y-headerScrollY;
   if(y<=4){setHeaderCompact(false);headerScrollY=y}
@@ -1862,7 +1892,7 @@ function updateHeaderScroll(){
   let cur=secs[0];const edge=$("#topBar").getBoundingClientRect().bottom+32;
   secs.forEach(id=>{if(document.getElementById(id).getBoundingClientRect().top<edge)cur=id});
   if(st.D&&cur!==st.section)rememberSection(cur);
-  document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+cur));
+  highlightSection(cur);
 }
 addEventListener("scroll",()=>{if(headerFrame===null)headerFrame=requestAnimationFrame(updateHeaderScroll)},{passive:true});
 document.querySelectorAll('#tabs a[href^="#"]').forEach(a=>{
