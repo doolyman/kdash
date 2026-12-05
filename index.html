@@ -1265,10 +1265,16 @@ function strengthRects(rows,width,height){
   }
   split(0,items.length,0,0,width,height);return out;
 }
+// 모든 표에 같은 등락률 기준을 적용하며 10% 이상도 30%까지 구분한다.
+const strengthColorStops=[0,1,3,5,10,20,30];
+const strengthColorRise=[[60,60,60],[112,46,65],[162,34,56],[202,35,38],[214,62,14],[185,83,0],[154,100,0]];
+const strengthColorFall=[[60,60,60],[47,65,112],[30,78,160],[15,100,190],[0,118,176],[0,128,155],[0,126,131]];
 function strengthTileColor(change){
-  if(!Number.isFinite(change)||change===0)return "#59616d";
-  const ratio=Math.min(1,Math.abs(change)/10);
-  return `hsl(${change<0?215:3} ${20+60*ratio}% ${39-13*ratio}%)`;
+  if(!Number.isFinite(change)||change===0)return "#3c3c3c";
+  const magnitude=Math.min(30,Math.abs(change)),palette=change<0?strengthColorFall:strengthColorRise;
+  let end=1;while(magnitude>strengthColorStops[end])end++;
+  const start=end-1,ratio=(magnitude-strengthColorStops[start])/(strengthColorStops[end]-strengthColorStops[start]);
+  return `rgb(${palette[start].map((value,i)=>Math.round(value+(palette[end][i]-value)*ratio)).join(",")})`;
 }
 function strengthNameSize(name,width,height,measure){
   const chars=Array.from(String(name)),min=12,max=Math.min(18,Math.floor(height/1.2));
