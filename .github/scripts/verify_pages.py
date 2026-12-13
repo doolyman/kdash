@@ -7,7 +7,7 @@ import urllib.request
 import uuid
 
 BASE = 'https://doolyman.github.io/kdash/'
-FILES = ('index.html', 'enc.js', 'data/manifest.json', 'data/watch_trade.bin', 'data/dates.bin')
+FILES = ('index.html', 'enc.js', 'briefing.js', 'data/manifest.json', 'data/watch_trade.bin', 'data/dates.bin')
 
 
 def fetch(url):
@@ -30,7 +30,7 @@ def verify(root, attempts=12, delay=10, opener=fetch, sleep=time.sleep):
             if not matches:
                 pending.append(name)
         if not pending:
-            print('Published dashboard verified: all 5 file hashes match.')
+            print(f'Published dashboard verified: all {len(FILES)} file hashes match.')
             return True
         print(f'Published content pending ({attempt}/{attempts}): ' + ', '.join(pending))
         if attempt < attempts:
