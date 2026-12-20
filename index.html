@@ -325,9 +325,10 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <div id="summaryWeekly" style="margin-top:16px" hidden>
       <div class="sh"><h3>금요일 · 주간 요약</h3><span class="meta" id="summaryWeekMeta"></span><button class="ib" id="summaryWeekToggle" type="button" aria-expanded="false" aria-controls="summaryWeekBody">펼치기</button></div>
       <div id="summaryWeekBody" hidden>
+      <div class="sh"><div class="seg" id="summaryWeekSide" role="group" aria-label="주간 등락 순위"><button class="on" data-side="up" type="button" aria-pressed="true">상승률</button><button data-side="down" type="button" aria-pressed="false">하락률</button></div></div>
       <div class="panel summary-strip" id="summaryWeekHeadline"></div>
       <div class="panel summary-lines" id="summaryWeekSectors" style="margin-top:10px"></div>
-      <div class="sh" style="margin-top:12px"><h3>이번 주 상승률 상위 100종목</h3></div>
+      <div class="sh" style="margin-top:12px"><h3 id="summaryWeekRankTitle">이번 주 상승률 상위 100종목</h3></div>
       <div class="tw scroll-y"><table id="summaryWeeklyTop"></table></div>
       <details class="crit" style="margin-top:8px"><summary>주간 집계 기준</summary><div class="sub" id="summaryWeekNote"></div></details>
       </div>
@@ -976,16 +977,18 @@ async function refreshMobile(){
 
 /* ===== 요약: 펼친 경우에만 날짜별 작은 파일을 읽는다. ===== */
 function summaryIsOpen(){return st.summaryExpanded===true}
+function summaryWeekSide(){return st.summaryWeekSide==="down"?"down":"up"}
 function syncSummaryDisclosure(){
   const open=summaryIsOpen(),button=$("#summaryToggle");
   $("#summaryBody").hidden=!open;button.textContent=open?"접기":"펼치기";button.setAttribute("aria-expanded",String(open));
   const weekOpen=st.summaryWeekExpanded===true,weekButton=$("#summaryWeekToggle");
   $("#summaryWeekBody").hidden=!weekOpen;weekButton.textContent=weekOpen?"접기":"펼치기";weekButton.setAttribute("aria-expanded",String(weekOpen));
+  $("#summaryWeekSide").querySelectorAll("button[data-side]").forEach(b=>{const on=b.dataset.side===summaryWeekSide();b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
 }
 function summaryPP(value){return `<span class="${cls(value)}">${fP(value).replace("%","%p")}</span>`}
 function summaryExamples(rows){return rows.map(r=>stockLink(r.t,r.n)).join(" · ")}
 function summarySectorCard(row,weekly=false){
-  const flow=weekly?`상위100 ${row.top100}개 · 순매수 ${row.amt==null?"–":fN(row.amt/100,1)+"억"}`:`순매수 ${row.buy}/${row.n}개 · ${fN(row.amt/100,1)}억 · 연속3일↑ ${row.streak3}개`;
+  const flow=weekly?`${summaryWeekSide()==="down"?"하락":"상승"}100 ${row.top100}개 · 순매수 ${row.amt==null?"–":fN(row.amt/100,1)+"억"}`:`순매수 ${row.buy}/${row.n}개 · ${fN(row.amt/100,1)}억 · 연속3일↑ ${row.streak3}개`;
   return `<article class="summary-row"><h4>${esc(row.name)}</h4><span>${esc(flow)}</span><span>${weekly?"주간":"등락"} ${pc(weekly?row.r:row.r1)} · 대비 ${summaryPP(weekly?row.ex:row.ex1)}</span><span class="summary-examples">${summaryExamples(row.examples||[])}</span></article>`;
 }
 async function renderSummary(){
@@ -1020,11 +1023,14 @@ async function renderSummary(){
     $("#summaryWeekMeta").textContent=`${W.start.slice(5).replace("-",".")} ~ ${W.end.slice(5).replace("-",".")}`;
     if(st.summaryWeekExpanded!==true)return;
     if(!W.available){$("#summaryWeekHeadline").textContent=W.reason;return}
-    $("#summaryWeekHeadline").innerHTML=`${W.days.length}일 · 코스피 ${pc(W.index.KOSPI)} · 코스닥 ${pc(W.index.KOSDAQ)} · 상승 ${W.positive}개`+(W.gaps.length?` · ${esc(W.gaps.join(", "))} 미확인 · 부분 집계`:"");
-    $("#summaryWeekSectors").innerHTML=W.sectors.map(r=>summarySectorCard(r,true)).join("");
+    const down=summaryWeekSide()==="down",word=down?"하락":"상승",rows=down?W.bottom100:W.top100;
+    $("#summaryWeekRankTitle").textContent=`이번 주 ${word}률 상위 100종목`;
+    if(!Array.isArray(rows)){$("#summaryWeekHeadline").textContent="하락률 자료가 없습니다. PC 데이터 갱신 후 새로고침해주세요.";return}
+    $("#summaryWeekHeadline").innerHTML=`${W.days.length}일 · 코스피 ${pc(W.index.KOSPI)} · 코스닥 ${pc(W.index.KOSDAQ)} · ${word} ${down?W.negative:W.positive}개`+(W.gaps.length?` · ${esc(W.gaps.join(", "))} 미확인 · 부분 집계`:"");
+    $("#summaryWeekSectors").innerHTML=(down?W.sectors_down||[]:W.sectors).map(r=>summarySectorCard(r,true)).join("");
     $("#summaryWeeklyTop").innerHTML='<tr><th class="c">순위</th><th class="l">종목 · 섹터</th><th>주간 등락 · 지수 대비</th><th>3기관 합산강도 · 순매수</th></tr>'+
-      (W.top100.map((r,i)=>`<tr><td class="c mut">${i+1}</td><td class="l"><span class="nm">${stockLink(r.t,r.n)}</span><span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="sub">${esc(r.sec||"미지정")}</span></td><td data-sort="${r.r}"><b>${pc(r.r)}</b><span class="sub">피 ${summaryPP(r.ks)} · 닥 ${summaryPP(r.kq)}</span></td><td data-sort="${r.s??""}"><b>${pc(r.s,3)}</b><span class="sub">${r.amt==null?"미수집":fN(r.amt/100,1)+"억"}</span></td></tr>`).join("")||'<tr><td colspan="4" class="empty">상승 종목 없음</td></tr>');
-    $("#summaryWeekNote").textContent=`기준 ${W.base} 종가 이후 해당 주의 KRX 일별 등락률을 복리 누적. 상승 종목 최대 100개(현재 ${W.top100.length}개). 전주 기준이 없는 신규 편입·상장 ${W.excluded.new}개, 가격 이력 결측 ${W.excluded.missing_price}개 제외. 섹터는 전체 구성 종목 평균·중복 테마 포함. 주간 수급은 매도를 상계합니다.`;
+      (rows.map((r,i)=>`<tr><td class="c mut">${i+1}</td><td class="l"><span class="nm">${stockLink(r.t,r.n)}</span><span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="sub">${esc(r.sec||"미지정")}</span></td><td data-sort="${r.r}"><b>${pc(r.r)}</b><span class="sub">피 ${summaryPP(r.ks)} · 닥 ${summaryPP(r.kq)}</span></td><td data-sort="${r.s??""}"><b>${pc(r.s,3)}</b><span class="sub">${r.amt==null?"미수집":fN(r.amt/100,1)+"억"}</span></td></tr>`).join("")||`<tr><td colspan="4" class="empty">${word} 종목 없음</td></tr>`);
+    $("#summaryWeekNote").textContent=`기준 ${W.base} 종가 이후 해당 주의 KRX 일별 등락률을 복리 누적. ${word} 종목 최대 100개(현재 ${rows.length}개). 전주 기준이 없는 신규 편입·상장 ${W.excluded.new}개, 가격 이력 결측 ${W.excluded.missing_price}개 제외. 섹터는 전체 구성 종목 평균·중복 테마 포함. 주간 수급은 매도를 상계합니다.`;
   }catch(e){
     if(st.D.date!==date||!summaryIsOpen())return;
     $("#summaryMeta").textContent=date;
@@ -2124,6 +2130,7 @@ new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attri
 /* 요약 펼치기 */
 $("#summaryToggle").onclick=async()=>{st.summaryExpanded=!summaryIsOpen();await renderSummary().catch(()=>{});applySorts()};
 $("#summaryWeekToggle").onclick=async()=>{st.summaryWeekExpanded=st.summaryWeekExpanded!==true;await renderSummary().catch(()=>{});applySorts()};
+$("#summaryWeekSide").onclick=async e=>{const button=e.target.closest("button[data-side]");if(!button)return;const side=button.dataset.side==="down"?"down":"up";if(side===summaryWeekSide())return;st.summaryWeekSide=side;delete sorts.summaryWeeklyTop;await renderSummary().catch(()=>{});applySorts()};
 init();
 })();
 </script>
