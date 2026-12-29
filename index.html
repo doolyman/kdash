@@ -181,6 +181,20 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .history-day b{color:var(--accent)}
 .history-day .sub{padding:0 10px 10px;display:flex;gap:4px 12px;flex-wrap:wrap}
 .history-day span,.history-day b{white-space:nowrap}
+.history-performance{width:max-content;min-width:100%}
+.history-performance .history-day summary,.history-head{
+  display:grid;grid-template-columns:82px 88px repeat(5,132px) 1fr 14px;
+  gap:6px;align-items:center;padding:8px;font-size:12px;white-space:nowrap
+}
+.history-head{position:sticky;top:0;z-index:2;background:var(--panel2);color:var(--muted);border-bottom:1px solid var(--line);font-weight:600}
+.history-head span,.history-pair{display:flex;justify-content:center;align-items:baseline;gap:4px}
+.history-pair span{flex:1;text-align:right}
+.history-pair span+span{font-size:11px;padding-right:4px}
+.history-head span:first-child,.history-performance time{position:sticky;left:0;justify-content:flex-start;background:var(--panel);box-shadow:-8px 0 var(--panel);padding:5px 0}
+.history-head span:first-child{background:var(--panel2);box-shadow:-8px 0 var(--panel2)}
+.history-performance .history-ranks{flex-wrap:nowrap}
+.history-performance .history-day:not(.joint) .history-ranks{grid-column:2 / -2}
+.history-performance .sub{width:fit-content;position:sticky;left:0}
 #summaryWeeklyTop th,#summaryWeeklyTop td{padding:8px;white-space:nowrap}#summaryWeeklyTop .code,#summaryWeeklyTop .sub{display:inline;margin-left:8px;white-space:nowrap}
 @media (max-width:420px){.g3,.g2{grid-template-columns:1fr}}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.02em}
@@ -380,10 +394,13 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           </div>
           <div id="flowFacts" aria-live="polite"></div>
           <div class="panel" id="flowTimeline" hidden></div>
-          <details class="crit" style="margin-top:8px"><summary>순위 기준</summary><div class="sub">
+          <details class="crit" style="margin-top:8px"><summary>순위 · 수익률 기준</summary><div class="sub">
             시가총액 대비 순매수금액 순위입니다. 동시는 사모·연기금·투신 모두 순매수한 날로, 순위 제한 없이 표시합니다.
             합산은 세 기관 모두 0 이상이고 합계가 양수인 날입니다. 기관별 순위는 각 기관의 순매수 <span data-cfg="min_amount">30</span>백만원 이상 종목 기준입니다.
             전체 수급은 하나라도 해당하면 하루에 한 번 표시합니다. 날짜를 누르면 기관별 금액을 확인할 수 있습니다.
+            <br>당일은 전일 대비 등락률입니다. 이후 수익률은 동시 순매수일 종가에서 각 거래일 종가까지 계산합니다.
+            지수 대비는 같은 기간 종목 수익률에서 순매수일 소속 시장의 지수 수익률을 뺀 값입니다.
+            선택일 기준으로 아직 지나지 않은 기간이나 가격이 없는 구간은 –로 표시합니다.
           </div></details>
         </div>
       </div>
@@ -1080,25 +1097,33 @@ async function searchFlow(submit=false){
     `<button type="button" data-flow="${esc(code)}"><strong>${esc(name)}</strong><span class="sub">${esc(code)} · ${esc(MK[data.stocks[code][1]])}</span></button>`).join("");
   matches.hidden=false;
 }
+const flowPeriods=[0,1,5,10,20];
 function flowHistory(data,code,date,period,limit,kind){
   const end=data.dates.indexOf(date),start=period?Math.max(0,end-period+1):0;
   const rows=[];
-  for(const [day,joint,sum,p,f,t,strength,...amounts] of data.events[code]||[]){
+  for(const [day,joint,sum,p,f,t,strength,a,b,c,performance] of data.events[code]||[]){
     if(day<start||day>end)continue;
     const ranks=[sum,p,f,t].map(rank=>rank<=limit?rank:0);
     const hits={joint,sum:ranks[0],private:ranks[1],pension:ranks[2],trust:ranks[3]};
     if(kind==="all"?!(joint||ranks.some(Boolean)):!hits[kind])continue;
-    rows.push({date:data.dates[day],joint,ranks,strength:strength/10000,amounts});
+    const returns=joint?flowPeriods.map((n,i)=>day+n<=end?performance?.[i+1]:null):null;
+    rows.push({date:data.dates[day],joint,ranks,strength:strength/10000,amounts:[a,b,c],market:performance?.[0],returns});
   }
   return {first:data.dates[start],rows:rows.reverse()};
+}
+function flowPair(pair){
+  const [change,excess]=pair||[null,null];
+  const vs=excess==null?"–":fP(excess)+"p";
+  return `<span class="history-pair">${pc(change)}<span class="${cls(excess)}">${vs}</span></span>`;
 }
 function flowDay(row){
   const labels=["합산",...INV];
   const ranks=row.ranks.map((r,i)=>r?`<span>${labels[i]} ${r}위</span>`:"").join("");
   const amounts=row.amounts.map((a,i)=>`<span>${INV[i]} ${a>0?"+":""}${fN(a/1000,3)}억</span>`).join("");
   const total=row.amounts.reduce((a,b)=>a+b,0);
-  return `<details class="history-day"><summary><time>${row.date.replaceAll("-",".")}</time>
-    <span class="history-ranks">${row.joint?`<b>3기관 동시 ${row.joint}위</b>`:""}${ranks}</span></summary>
+  const performance=row.joint?`<b>3기관 동시 ${row.joint}위</b>${row.returns.map(flowPair).join("")}`:"";
+  return `<details class="history-day${row.joint?" joint":""}"><summary><time>${row.date.replaceAll("-",".")}</time>
+    ${performance}<span class="history-ranks">${ranks}</span></summary>
     <div class="sub">${amounts}<span>합계 ${fN(total/1000,3)}억</span><span>합산강도 ${pc(row.strength,4)}</span></div></details>`;
 }
 function showFlow(code){
@@ -1129,9 +1154,17 @@ function showFlow(code){
       headline.push(`${["합산",...INV][col]} 최근 ${rows[0].date} ${rows[0].ranks[col]}위 · 최고 ${top.date} ${top.ranks[col]}위`);
     }
   }
+  let header="";
+  if(joint.length){
+    const indices=[...new Set(joint.map(r=>MK[r.market]).filter(Boolean))].join("·");
+    headline.push(`<div class="sub">동시 순매수일 · 종목 수익률(%) / ${indices||"지수"} 대비(%p)</div>`);
+    header=`<div class="history-head"><span>거래일</span><span>동시 순위</span>${flowPeriods.map(n=>`<span>${n?"+"+n+"거래일":"당일 등락률"}</span>`).join("")}기타 순위</div>`;
+  }
   $("#flowFacts").innerHTML=headline.join("");
   const timeline=$("#flowTimeline");
-  timeline.innerHTML=rows.map(flowDay).join("");timeline.hidden=!rows.length;timeline.scrollTop=0;
+  const days=rows.map(flowDay).join("");
+  timeline.innerHTML=header?`<div class="history-performance">${header}${days}</div>`:days;
+  timeline.hidden=!rows.length;timeline.scrollTop=timeline.scrollLeft=0;
 }
 function bindFlowSearch(){
   $("#flowToggle").onclick=()=>toggleFlowSearch($("#flowBody").hidden);
