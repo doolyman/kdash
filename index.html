@@ -136,7 +136,7 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .heat-mini .heat-text{padding:2px;gap:1px;font-size:12px;overflow-wrap:anywhere}.heat-mini .heat-return{font-size:10px}.heat-mini .heat-strength{font-size:9px}
 .heat-tile .nm{display:block;width:100%;min-width:0;font-size:var(--heat-name-size,18px);line-height:1.2;white-space:normal;word-break:break-all;overflow:hidden;text-overflow:clip}
 .heat-tile .nm a{display:block;white-space:normal;word-break:break-all}
-.heat-tile .heat-text{padding:var(--heat-top) var(--heat-pad) var(--heat-pad);gap:1px}
+.heat-tile .heat-text{padding:var(--heat-top) var(--heat-pad) var(--heat-pad) var(--heat-left);gap:1px}
 .heat-auto-count .heat-scroll{height:clamp(420px,65vh,640px)}
 .heat-detail{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:10px 12px;border-top:1px solid var(--line);min-height:58px}
 .heat-detail .nm{font-weight:700;font-size:18px}.heat-detail .code{font-size:11px}.heat-detail .heat-return{font-size:16px}.heat-detail .heat-strength{font-size:13px}
@@ -1837,12 +1837,15 @@ function drawStrengthMap(model){
     const r=model.rows[rect.i],dense=rect.w<110||rect.h<110,compact=rect.w<80||rect.h<100;
     const pad=rect.w<16||rect.h<16?0:rect.w<50||rect.h<40?1:compact||dense?2:4;
     const rank=rect.i+1,rankSize=strengthRankSize(rank,rect.w,rect.h);
-    const top=rankSize+6,available=rect.h-top-pad;
-    const fit=strengthTileName(r.n,rect.w-2*pad,available,measure,rect.w>=90&&rect.h>=100?76:20);
+    // 낮고 가로로 긴 칸에서는 순위 옆에 종목명을 배치한다.
+    const badgeWidth=9+Math.ceil(String(rank).length*rankSize*.64);
+    const beside=rect.h<36&&rect.w>=badgeWidth+12;
+    const top=beside?pad:rankSize+6,left=beside?badgeWidth:pad,available=rect.h-top-pad;
+    const fit=strengthTileName(r.n,rect.w-left-pad,available,measure,rect.w>=90&&rect.h>=100?76:20);
     const size=fit?.size||9,space=available-(fit?.height||rect.h)-1;
     const content=!fit?"":space>=76&&rect.w>=90?strengthCard(r,model.label,true,fit.text):`<span class="nm">${stockLink(r.t,r.n,"namuh",fit.text).replace(/<a /g,'<a tabindex="-1" ')}</span>${space>=20?strengthFigures(r,model.label,true,space>=38):""}`;
     const name=`${rank}위 · ${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${strengthMapValue(r)} · ${strengthReturnLabel(r.scoreDays)} ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
-    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size}px;--heat-pad:${pad}px;--heat-top:${top}px;--rank-size:${rankSize}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><span class="heat-rank" aria-hidden="true">${rank}</span><div class="heat-text">${content}</div></div>`;
+    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size}px;--heat-pad:${pad}px;--heat-top:${top}px;--heat-left:${left}px;--rank-size:${rankSize}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><span class="heat-rank" aria-hidden="true">${rank}</span><div class="heat-text">${content}</div></div>`;
   }).join("");
   if(!rects.length)stage.innerHTML=`<div class="heat-empty">${model.adaptive?"표시할 면적이 없거나 이름을 담을 공간이 부족합니다. 아래 표에서 확인하세요.":"강도가 0인 종목은 면적이 없습니다. 아래 목록에서 확인하세요."}</div>`;
   let selected=model.rows.findIndex(r=>r.t===model.selected);if(selected<0||(model.adaptive&&!model.order.includes(selected)))selected=model.order[0]??0;
