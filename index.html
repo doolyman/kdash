@@ -159,8 +159,10 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .summary-row .summary-return{text-align:right}
 .summary-row .code{margin:0;font-size:11px}
 .summary-metric,.summary-examples{color:var(--muted)}.summary-strip{overflow-x:auto;white-space:nowrap;padding:10px 12px;font-size:12.5px}
-#summaryHeadline,#summaryCounts{display:inline;margin:0;white-space:nowrap}#summaryCounts:not(:empty)::before{content:" · "}
-#summaryBody[hidden],#summaryWeekBody[hidden]{display:none}
+.summary-section>[hidden]{display:none}
+.summary-section+.summary-section{margin-top:12px}
+.summary-section>.sh{flex-wrap:wrap}
+.summary-section>.sh .meta{white-space:nowrap}
 #stockSearch{margin-top:16px}
 #stockSearch .sh{align-items:center}
 #flowQuery{flex:1;min-width:0;font-size:16px;text-align:left;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
@@ -195,7 +197,6 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .history-performance .history-ranks{flex-wrap:nowrap}
 .history-performance .history-day:not(.joint) .history-ranks{grid-column:2 / -2}
 .history-performance .sub{width:fit-content;position:sticky;left:0}
-#summaryWeeklyTop th,#summaryWeeklyTop td{padding:8px;white-space:nowrap}#summaryWeeklyTop .code,#summaryWeeklyTop .sub{display:inline;margin-left:8px;white-space:nowrap}
 @media (max-width:420px){.g3,.g2{grid-template-columns:1fr}}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.02em}
 .big{font-size:24px;font-weight:700;letter-spacing:-.02em}
@@ -352,30 +353,17 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
   <!-- ================= 데이터 기반 요약 ================= -->
   <section class="sec" id="summary">
+    <div id="summarySection" class="summary-section">
     <div class="sh"><h2>오늘의 수급 요약</h2><span class="meta" id="summaryMeta"></span><button class="ib" id="summaryToggle" type="button" aria-expanded="false" aria-controls="summaryBody">펼치기</button></div>
-    <div id="summaryBody" hidden>
-    <div class="panel summary-strip" id="summaryOverview"><span id="summaryHeadline"></span><span class="sub" id="summaryCounts"></span></div>
-    <div class="sh" id="summarySectorHeading" style="margin-top:12px"><h3>관심 섹터</h3></div>
-    <div class="panel summary-lines" id="summarySectors"></div>
-    <div class="sh" id="summaryStockHeading" style="margin-top:12px"><h3>관심 종목</h3><span class="meta">3기관 합산 · 최근 10거래일</span></div>
-    <div class="panel summary-lines" id="summaryStocks"></div>
-    <div class="panel summary-strip" id="summaryWeak" style="margin-top:10px" hidden></div>
-    <details class="crit" style="margin-top:12px"><summary>요약 기준</summary>
-      <p>3기관 순매수에서 순매도를 상계합니다. 일일 관심 종목은 스팩을 제외하고 합산 순매수가 최소 <span data-cfg="min_amount">30</span>백만원인 후보 중 당일 시총 대비 강도 40%·순매수금액 20%·최근 10일 누적강도 20%·연속일수 10%·출현일수 10%의 상대 순위를 함께 봅니다. 상승 예측 확률을 뜻하지 않습니다.</p>
-      <p>출현은 선택 3기관 중 하나라도 순매수한 날, 연속은 3기관 합산이 순매수인 날입니다. 연속은 최근 20거래일까지 확인하며 20일이면 ‘이상’으로 표시합니다. 누적강도는 기간 순매수금액 합계÷기준일 시총입니다. 이력이 부족하면 확인된 일수를 표시합니다.</p>
-      <p>동반 유입 섹터는 3종목 이상·구성 종목 절반 이상이 합산 순매수이고 섹터 전체도 순유입인 경우입니다. 보유한 현재 섹터 분류의 전체 종목 기준이며 테마 중복이 있습니다. 섹터 등락률은 동일가중, 초과수익은 종목별 소속 시장 지수 대비입니다. 사유는 수급 통계로 확인한 근거이며 뉴스·공시 원인 분석은 포함하지 않습니다.</p>
-    </details>
-    <div id="summaryWeekly" style="margin-top:16px" hidden>
-      <div class="sh"><h3>금요일 · 주간 요약</h3><span class="meta" id="summaryWeekMeta"></span><button class="ib" id="summaryWeekToggle" type="button" aria-expanded="false" aria-controls="summaryWeekBody">펼치기</button></div>
-      <div id="summaryWeekBody" hidden>
-      <div class="sh"><div class="seg" id="summaryWeekSide" role="group" aria-label="주간 등락 순위"><button class="on" data-side="up" type="button" aria-pressed="true">상승률</button><button data-side="down" type="button" aria-pressed="false">하락률</button></div></div>
-      <div class="panel summary-strip" id="summaryWeekHeadline"></div>
-      <div class="panel summary-lines" id="summaryWeekSectors" style="margin-top:10px"></div>
-      <div class="sh" style="margin-top:12px"><h3 id="summaryWeekRankTitle">이번 주 상승률 상위 100종목</h3></div>
-      <div class="tw scroll-y"><table id="summaryWeeklyTop"></table></div>
-      <details class="crit" style="margin-top:8px"><summary>주간 집계 기준</summary><div class="sub" id="summaryWeekNote"></div></details>
-      </div>
+      <div id="summaryBody" hidden></div>
     </div>
+    <div id="summary5Section" class="summary-section">
+    <div class="sh"><h2>5일 수급 요약</h2><span class="meta" id="summary5Meta"></span><button class="ib" id="summary5Toggle" type="button" aria-expanded="false" aria-controls="summary5Body">펼치기</button></div>
+      <div id="summary5Body" hidden></div>
+    </div>
+    <div id="summary20Section" class="summary-section">
+    <div class="sh"><h2>20일 수급 요약</h2><span class="meta" id="summary20Meta"></span><button class="ib" id="summary20Toggle" type="button" aria-expanded="false" aria-controls="summary20Body">펼치기</button></div>
+      <div id="summary20Body" hidden></div>
     </div>
     <div id="stockSearch">
       <div class="sh"><h2>종목 검색</h2><span class="meta">순매수 이력</span><button class="ib" id="flowToggle" type="button" aria-expanded="false" aria-controls="flowBody">펼치기</button></div>
@@ -1187,77 +1175,86 @@ function bindFlowSearch(){
 }
 
 /* ===== 요약: 펼친 경우에만 날짜별 작은 파일을 읽는다. ===== */
-function summaryIsOpen(){return st.summaryExpanded===true}
-function summaryWeekSide(){return st.summaryWeekSide==="down"?"down":"up"}
+const summaryDays=[1,5,20];
+function summaryId(days){return days===1?"summary":"summary"+days}
+function summaryIsOpen(days){
+  return days?st.summaryOpen?.[days]===true:summaryDays.some(d=>summaryIsOpen(d));
+}
 function syncSummaryDisclosure(){
-  const open=summaryIsOpen(),button=$("#summaryToggle");
-  $("#summaryBody").hidden=!open;button.textContent=open?"접기":"펼치기";button.setAttribute("aria-expanded",String(open));
-  const weekOpen=st.summaryWeekExpanded===true,weekButton=$("#summaryWeekToggle");
-  $("#summaryWeekBody").hidden=!weekOpen;weekButton.textContent=weekOpen?"접기":"펼치기";weekButton.setAttribute("aria-expanded",String(weekOpen));
-  $("#summaryWeekSide").querySelectorAll("button[data-side]").forEach(b=>{const on=b.dataset.side===summaryWeekSide();b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
+  for(const days of summaryDays){
+    const id=summaryId(days),open=summaryIsOpen(days),button=$("#"+id+"Toggle");
+    $("#"+id+"Body").hidden=!open;
+    button.textContent=open?"접기":"펼치기";
+    button.setAttribute("aria-expanded",String(open));
+  }
 }
 function summaryPP(value){return `<span class="${cls(value)}">${fP(value).replace("%","%p")}</span>`}
 function summaryExamples(rows){return rows.map(r=>stockLink(r.t,r.n)).join(" · ")}
 function summaryGrid(rows,empty=""){
   return rows.length?`<div class="summary-grid">${rows.join("")}</div>`:empty;
 }
-function summarySectorCard(row,weekly=false){
-  const count=weekly?`${summaryWeekSide()==="down"?"하락":"상승"}100 ${row.top100}개`:`순매수 ${row.buy}/${row.n}개`;
-  const amount=row.amt==null?"–":fN(row.amt/100,1)+"억";
+function summarySectorCard(row){
   return `<article class="summary-row"><h4>${esc(row.name)}</h4>
-    <span>${esc(count)}</span><span>${weekly?"순매수 ":""}${amount}</span>
-    ${weekly?"":`<span>연속3일↑ ${row.streak3}개</span>`}
-    <span>${weekly?"주간":"등락"} ${pc(weekly?row.r:row.r1)}</span><span>대비 ${summaryPP(weekly?row.ex:row.ex1)}</span>
+    <span>순매수 ${row.buy}/${row.n}개</span><span>${fN(row.amt/100,1)}억</span>
+    <span>연속3일↑ ${row.streak3}개</span>
+    <span>등락 ${pc(row.r1)}</span><span>대비 ${summaryPP(row.ex1)}</span>
     <span class="summary-examples">${summaryExamples(row.examples||[])}</span></article>`;
+}
+function summaryStockCard(r,i,daily){
+  const buyer=Object.entries(r.inv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])[0];
+  const extra=daily?`누적 ${pc(r.cum_s,3)}`:`순매수 ${fN(r.amt/100,1)}억`;
+  return `<article class="summary-row" title="${esc((r.reasons||[]).join(" / "))}">
+    <span class="summary-rank">${i+1}.</span><span class="nm">${stockLink(r.t,r.n)}</span><span class="summary-return">${pc(r.r1)}</span>
+    <span class="summary-metric">강도 ${pc(r.s,3)}</span><span class="summary-metric">연속 ${r.streak}${r.streak_more?"+":""}일</span>
+    <span class="summary-metric">${daily?"출현":"순매수"} ${daily?r.appear:r.buy_days}/${r.window}일</span><span class="summary-metric">${extra}</span>
+    <span class="summary-metric">${buyer?`${esc(buyer[0])} ${fN(buyer[1]/100,1)}억`:""}</span>
+    <span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="code">${esc(r.sec||"미지정")}</span><span class="code">${fN(r.cap)}억</span></article>`;
+}
+function summaryContent(S,id,days){
+  const daily=days===1,missing=S.coverage.missing||[];
+  const headline=missing.length?`${missing.join("·")} 미수집`:
+    S.sectors.length?`${S.sectors[0].name} ${S.sectors[0].buy}종목 유입`:`합산 순매수 ${S.counts.net_buy}종목`;
+  const detail=daily?"당일 강도 · 최근 10일 누적":"기간 합산강도 · 순매수 일수";
+  const rule=daily?"당일 강도 40% · 금액 20% · 최근 10일 누적강도 20% · 연속 10% · 출현 10%":
+    "기간 강도 40% · 금액 20% · 순매수 일수 20% · 연속 10% · 출현 10%";
+  return `<div class="panel summary-strip" id="${id}Overview">${esc(headline)} · 코스피 ${pc(S.index.KOSPI?.r)} · 코스닥 ${pc(S.index.KOSDAQ?.r)} · 3기관 공통 ${S.counts.joint}개</div>
+    <div class="sh" id="${id}SectorHeading" style="margin-top:12px"><h3>관심 섹터</h3></div>
+    <div class="panel summary-lines">${summaryGrid(S.sectors.map(summarySectorCard),'<span class="empty">동반 유입 섹터 없음</span>')}</div>
+    <div class="sh" id="${id}StockHeading" style="margin-top:12px"><h3>관심 종목</h3><span class="meta">${detail} · ${S.stocks.length}종목</span></div>
+    <div class="panel summary-lines">${summaryGrid(S.stocks.map((r,i)=>summaryStockCard(r,i,daily)),'<span class="empty">관심 후보 없음</span>')}</div>
+    ${S.weak.length?`<div class="panel summary-strip" style="margin-top:10px">유출 · ${S.weak.map(r=>`${esc(r.name)} ${r.sell}/${r.n}개 · ${fN(r.amt/100,1)}억`).join(" / ")}</div>`:""}
+    <details class="crit" style="margin-top:12px"><summary>요약 기준</summary>
+      <p>사모·연기금·투신의 ${daily?"당일":"최근 "+days+"거래일"} 순매수액을 매도분과 상계합니다. 합산 순매수 3,000만원 이상인 종목 중 각 지표의 상대 순위를 합쳐 최대 30개를 표시합니다. ${rule}.</p>
+      <p>강도는 순매수액을 선택일 시총으로 나눈 비율입니다. 출현은 세 기관 중 하나라도 순매수한 날이며, 연속은 선택일까지 합산 순매수가 이어진 일수입니다. ${daily?"연속은 최대 20일, 누적은 최근 10거래일까지 확인합니다.":"기간 내 수급이 모두 확인된 종목만 집계합니다. 순매수 일수는 합산 순매수가 양수인 날입니다. 등락은 일별 등락률을 복리로 계산합니다."}</p>
+      <p>관심 섹터는 3종목 이상, 구성 종목의 절반 이상이 순매수하고 섹터 합계가 양수인 곳입니다. 섹터 등락은 동일가중 평균이며 지수 대비는 종목별 소속 시장 기준입니다.</p>
+    </details>`;
 }
 async function renderSummary(){
   syncSummaryDisclosure();
   if(!st.D)return;
   const date=st.D.date;
-  $("#summaryMeta").textContent=date;
-  if(!summaryIsOpen()){
-    const section=document.getElementById("summary");section.removeAttribute("data-lazy");section.querySelector(".lazy-notice")?.remove();return;
+  const section=document.getElementById("summary");
+  section.removeAttribute("data-lazy");section.querySelector(".lazy-notice")?.remove();
+  for(const days of summaryDays){
+    const id=summaryId(days);
+    $("#"+id+"Meta").textContent=date;
+    $("#"+id+"Body").innerHTML=summaryIsOpen(days)?"수급 요약 확인 중…":"";
   }
-  $("#summaryWeekly").hidden=true;$("#summaryWeak").hidden=true;
-  for(const id of ["summaryCounts","summarySectors","summaryStocks","summaryWeeklyTop","summaryWeekSectors","summaryWeekNote"]){$("#"+id).innerHTML=""}
-  $("#summaryHeadline").textContent="수급 요약 확인 중…";
+  if(!summaryIsOpen())return;
   try{
     await sharedFile(`summary_${date}.js`);
     if(st.D.date!==date||!summaryIsOpen())return;
-    const S=window.KD_SUMMARIES?.[date];if(!S||S.date!==date)throw Error("요약 기준일 불일치");
-    $("#summaryMeta").textContent=date;
-    const missing=S.coverage.missing||[];
-    $("#summaryHeadline").textContent=missing.length?`${missing.join("·")} 미수집`:
-      S.sectors.length?`${S.sectors[0].name} ${S.sectors[0].buy}종목 유입`:`합산 순매수 ${S.counts.net_buy}종목`;
-    $("#summaryCounts").innerHTML=`코스피 ${pc(S.index.KOSPI?.r)} · 코스닥 ${pc(S.index.KOSDAQ?.r)} · 3기관 공통 ${S.counts.joint}개`;
-    $("#summarySectors").innerHTML=summaryGrid(S.sectors.map(r=>summarySectorCard(r)),'<span class="empty">동반 유입 섹터 없음</span>');
-    $("#summaryStocks").innerHTML=summaryGrid(S.stocks.map((r,i)=>{
-      const buyer=Object.entries(r.inv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])[0];
-      return `<article class="summary-row" title="${esc((r.reasons||[]).join(" / "))}">
-        <span class="summary-rank">${i+1}.</span><span class="nm">${stockLink(r.t,r.n)}</span><span class="summary-return">${pc(r.r1)}</span>
-        <span class="summary-metric">강도 ${pc(r.s,3)}</span><span class="summary-metric">연속 ${r.streak}${r.streak_more?"+":""}일</span>
-        <span class="summary-metric">출현 ${r.appear}/${r.window}</span><span class="summary-metric">누적 ${pc(r.cum_s,3)}</span>
-        <span class="summary-metric">${buyer?`${esc(buyer[0])} ${fN(buyer[1]/100,1)}억`:""}</span>
-        <span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="code">${esc(r.sec||"미지정")}</span><span class="code">${fN(r.cap)}억</span></article>`;
-    }),'<span class="empty">관심 후보 없음</span>');
-    if(S.weak.length){$("#summaryWeak").hidden=false;$("#summaryWeak").textContent="유출: "+S.weak.map(r=>`${r.name} ${r.sell}/${r.n}개 · ${fN(r.amt/100,1)}억`).join(" / ")}
-    const W=S.weekly;if(!W)return;
-    $("#summaryWeekly").hidden=false;
-    $("#summaryWeekMeta").textContent=`${W.start.slice(5).replace("-",".")} ~ ${W.end.slice(5).replace("-",".")}`;
-    if(st.summaryWeekExpanded!==true)return;
-    if(!W.available){$("#summaryWeekHeadline").textContent=W.reason;return}
-    const down=summaryWeekSide()==="down",word=down?"하락":"상승",rows=down?W.bottom100:W.top100;
-    $("#summaryWeekRankTitle").textContent=`이번 주 ${word}률 상위 100종목`;
-    if(!Array.isArray(rows)){$("#summaryWeekHeadline").textContent="하락률 자료가 없습니다. PC 데이터 갱신 후 새로고침해주세요.";return}
-    $("#summaryWeekHeadline").innerHTML=`${W.days.length}일 · 코스피 ${pc(W.index.KOSPI)} · 코스닥 ${pc(W.index.KOSDAQ)} · ${word} ${down?W.negative:W.positive}개`+(W.gaps.length?` · ${esc(W.gaps.join(", "))} 미확인 · 부분 집계`:"");
-    $("#summaryWeekSectors").innerHTML=summaryGrid((down?W.sectors_down||[]:W.sectors).map(r=>summarySectorCard(r,true)));
-    $("#summaryWeeklyTop").innerHTML='<tr><th class="c">순위</th><th class="l">종목 · 섹터</th><th>주간 등락 · 지수 대비</th><th>3기관 합산강도 · 순매수</th></tr>'+
-      (rows.map((r,i)=>`<tr><td class="c mut">${i+1}</td><td class="l"><span class="nm">${stockLink(r.t,r.n)}</span><span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="sub">${esc(r.sec||"미지정")}</span></td><td data-sort="${r.r}"><b>${pc(r.r)}</b><span class="sub">피 ${summaryPP(r.ks)} · 닥 ${summaryPP(r.kq)}</span></td><td data-sort="${r.s??""}"><b>${pc(r.s,3)}</b><span class="sub">${r.amt==null?"미수집":fN(r.amt/100,1)+"억"}</span></td></tr>`).join("")||`<tr><td colspan="4" class="empty">${word} 종목 없음</td></tr>`);
-    $("#summaryWeekNote").textContent=`기준 ${W.base} 종가 이후 해당 주의 KRX 일별 등락률을 복리 누적. ${word} 종목 최대 100개(현재 ${rows.length}개). 전주 기준이 없는 신규 편입·상장 ${W.excluded.new}개, 가격 이력 결측 ${W.excluded.missing_price}개 제외. 섹터는 전체 구성 종목 평균·중복 테마 포함. 주간 수급은 매도를 상계합니다.`;
+    const data=window.KD_SUMMARIES?.[date];
+    if(!data||data.date!==date)throw Error("요약 기준일 불일치");
+    for(const days of summaryDays.filter(summaryIsOpen)){
+      const id=summaryId(days),S=days===1?data:data.periods?.[days];
+      if(S?.start&&days>1)$("#"+id+"Meta").textContent=`${S.start.slice(5)} ~ ${date.slice(5)}`;
+      $("#"+id+"Body").innerHTML=S&&!S.reason?summaryContent(S,id,days):
+        `<div class="panel summary-strip">${esc(S?.reason||"요약 자료를 새로고침해주세요.")}</div>`;
+    }
   }catch(e){
     if(st.D.date!==date||!summaryIsOpen())return;
-    $("#summaryMeta").textContent=date;
-    $("#summaryHeadline").textContent="요약 로딩 실패 · 데이터 갱신 후 새로고침해주세요.";
+    for(const days of summaryDays.filter(summaryIsOpen))$("#"+summaryId(days)+"Body").textContent="요약 로딩 실패 · 데이터 갱신 후 새로고침해주세요.";
     throw e;
   }
 }
@@ -2262,7 +2259,8 @@ function setHeaderCompact(compact){
 function subnavItems(id){
   const stkWord=st.stkSide==="sell"?"매도":"매수";
   return ({
-    summary:[["summary","오늘의 수급 요약"],...(summaryIsOpen()?[["summarySectorHeading","관심 섹터"],["summaryStockHeading","관심 종목"],...(window.KD_SUMMARIES?.[st.D?.date]?.weekly?[["summaryWeekly","금요일 주간 요약"]]:[])]:[]),["stockSearch","종목 검색"]],
+    summary:[["summary","오늘의 수급 요약"],...(summaryIsOpen(1)?[["summarySectorHeading","관심 섹터"],["summaryStockHeading","관심 종목"]]:[]),
+      ["summary5Section","5일 수급 요약"],["summary20Section","20일 수급 요약"],["stockSearch","종목 검색"]],
     market:[["market","시장 요약"],["marketIndex","지수 등락률"],["marketRisk","증시자금 위험도"],["marketTrade","거래대금 추이"],["marketFunds","증시자금 추이"]],
     sector:[["sector","섹터 순위"],["sectorTrend","섹터 추세"],["secTbl","섹터 순위표"],["sectorLeaders","주도섹터 트렌드"]],
     flow:[["simTitle",$("#simTitle").textContent],["secTopTitle","섹터 TOP 7"],...INV.map(k=>["lst_"+k,k+" "+(st.listSides?.[k]==="sell"?"순매도":"순매수")+" 상위"])],
@@ -2360,9 +2358,13 @@ new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attri
 
 bindFlowSearch();
 /* 요약 펼치기 */
-$("#summaryToggle").onclick=async()=>{st.summaryExpanded=!summaryIsOpen();await renderSummary().catch(()=>{});applySorts()};
-$("#summaryWeekToggle").onclick=async()=>{st.summaryWeekExpanded=st.summaryWeekExpanded!==true;await renderSummary().catch(()=>{});applySorts()};
-$("#summaryWeekSide").onclick=async e=>{const button=e.target.closest("button[data-side]");if(!button)return;const side=button.dataset.side==="down"?"down":"up";if(side===summaryWeekSide())return;st.summaryWeekSide=side;delete sorts.summaryWeeklyTop;await renderSummary().catch(()=>{});applySorts()};
+for(const days of summaryDays){
+  $("#"+summaryId(days)+"Toggle").onclick=async()=>{
+    st.summaryOpen??={};
+    st.summaryOpen[days]=!summaryIsOpen(days);
+    await renderSummary().catch(()=>{});
+  };
+}
 init();
 })();
 </script>
