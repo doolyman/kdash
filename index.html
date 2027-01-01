@@ -149,6 +149,7 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
 .summary-lines{padding:0 10px;overflow-x:auto}.summary-lines:empty{display:none}
+.summary-stocks{overscroll-behavior-y:contain}
 .summary-grid{display:table;min-width:100%;border-spacing:0;white-space:nowrap;font-size:12.5px;font-variant-numeric:tabular-nums}
 .summary-row{display:table-row}
 .summary-row>*{display:table-cell;vertical-align:middle;padding:9px 10px 9px 0}
@@ -1231,7 +1232,7 @@ function summaryContent(period,id,days,sell=false){
     <div class="sh" id="${id}SectorHeading" style="margin-top:12px"><h3>${sell?"유출 섹터":"관심 섹터"}</h3></div>
     <div class="panel summary-lines">${summaryGrid(S.sectors.map(r=>summarySectorCard(r,sell,action)),`<span class="empty">동반 ${flow} 섹터 없음</span>`)}</div>
     <div class="sh" id="${id}StockHeading" style="margin-top:12px"><h3>${sell?"순매도 종목":"관심 종목"}</h3><span class="meta">${detail} · ${S.stocks.length}종목</span></div>
-    <div class="panel summary-lines">${summaryGrid(S.stocks.map((r,i)=>summaryStockCard(r,i,daily,sell,action)),`<span class="empty">${action} 기준을 충족한 종목 없음</span>`)}</div>
+    <div class="panel summary-lines summary-stocks scroll-y" tabindex="0" role="region" aria-label="${action} 관심 종목">${summaryGrid(S.stocks.map((r,i)=>summaryStockCard(r,i,daily,sell,action)),`<span class="empty">${action} 기준을 충족한 종목 없음</span>`)}</div>
     <details class="crit" style="margin-top:12px"><summary>요약 기준</summary>
       <p>사모·연기금·투신 합산 ${action}액이 3,000만 원 이상인 종목끼리 비교합니다. 종합점수가 80점 이상인 종목을 최대 100개까지 표시합니다.</p>
       <p>${rule}. 지표별 순위를 100점으로 환산해 가중평균합니다. ${sell?"순매도액이 클수록 금액 순위가 높고, 강도와 금액은 음수로 표시합니다.":""}</p>
@@ -1248,6 +1249,7 @@ function changeSummarySide(days,side){
   st.summarySide[days]=side;
   const id=summaryId(days),body=$("#"+id+"Body");
   body.innerHTML=summaryContent(period,id,days,summaryIsSell(days));
+  scheduleTableRows();
   body.querySelector(`button[data-summary-side="${side}"]`)?.focus({preventScroll:true});
 }
 async function renderSummary(){
@@ -1273,6 +1275,7 @@ async function renderSummary(){
       $("#"+id+"Body").innerHTML=S&&!S.reason?summaryContent(S,id,days,summaryIsSell(days)):
         `<div class="panel summary-strip">${esc(S?.reason||"요약 자료를 새로고침해주세요.")}</div>`;
     }
+    scheduleTableRows();
   }catch(e){
     if(st.D.date!==date||!summaryIsOpen())return;
     for(const days of summaryDays.filter(summaryIsOpen))$("#"+summaryId(days)+"Body").textContent="요약 로딩 실패 · 데이터 갱신 후 새로고침해주세요.";
@@ -2183,12 +2186,14 @@ function fitTableRows(table){
   if(!box?.matches(".tw,.scroll-y"))return;
   box.classList.add("scroll-y");
   const width=box.clientWidth;
+  // 관심 종목은 표처럼 정렬된 article 목록으로 제목 행이 없다.
+  const rows=table.rows??table.children;
   let height=0,count=0;
-  for(let i=0;i<table.rows.length&&count<TABLE_VISIBLE_ROWS;i++){
-    const row=table.rows[i],h=row.getBoundingClientRect().height;
+  for(let i=0;i<rows.length&&count<TABLE_VISIBLE_ROWS;i++){
+    const row=rows[i],h=row.getBoundingClientRect().height;
     if(!h)continue;
     height+=h;
-    if(row.querySelector("td"))count++;
+    if(!table.rows||row.querySelector("td"))count++;
   }
   if(!height){box.style.maxHeight="";return}
   // 가로 스크롤바·테두리까지 더해 11번째 행이 중간에서 잘리지 않게 한다.
@@ -2198,7 +2203,7 @@ function fitTableRows(table){
 }
 function scheduleTableRows(){
   if(tableSizeFrame!==null)return;
-  tableSizeFrame=requestAnimationFrame(()=>{tableSizeFrame=null;document.querySelectorAll("main table").forEach(fitTableRows)});
+  tableSizeFrame=requestAnimationFrame(()=>{tableSizeFrame=null;document.querySelectorAll("main table,.summary-stocks .summary-grid").forEach(fitTableRows)});
 }
 addEventListener("resize",scheduleTableRows);
 document.fonts?.ready.then(scheduleTableRows);
