@@ -160,6 +160,9 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .summary-row .code{margin:0;font-size:11px}
 .summary-metric,.summary-examples{color:var(--muted)}.summary-strip{overflow-x:auto;white-space:nowrap;padding:10px 12px;font-size:12.5px}
 .summary-section>[hidden]{display:none}
+.summary-overview{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.summary-overview .seg{flex:none}
+.summary-overview .summary-strip{flex:1 1 320px;min-width:0;margin:0}
 .summary-section+.summary-section{margin-top:12px}
 .summary-section>.sh{flex-wrap:wrap}
 .summary-section>.sh .meta{white-space:nowrap}
@@ -1193,41 +1196,59 @@ function summaryExamples(rows){return rows.map(r=>stockLink(r.t,r.n)).join(" · 
 function summaryGrid(rows,empty=""){
   return rows.length?`<div class="summary-grid">${rows.join("")}</div>`:empty;
 }
-function summarySectorCard(row){
+function summarySectorCard(row,sell,action){
   return `<article class="summary-row"><h4>${esc(row.name)}</h4>
-    <span>순매수 ${row.buy}/${row.n}개</span><span>${fN(row.amt/100,1)}억</span>
+    <span>${action} ${sell?row.sell:row.buy}/${row.n}개</span><span>${fN(row.amt/100,1)}억</span>
     <span>연속3일↑ ${row.streak3}개</span>
     <span>등락 ${pc(row.r1)}</span><span>대비 ${summaryPP(row.ex1)}</span>
     <span class="summary-examples">${summaryExamples(row.examples||[])}</span></article>`;
 }
-function summaryStockCard(r,i,daily){
-  const buyer=Object.entries(r.inv).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])[0];
-  const extra=daily?`누적 ${pc(r.cum_s,3)}`:`순매수 ${fN(r.amt/100,1)}억`;
+function summaryStockCard(r,i,daily,sell,action){
+  const side=sell?-1:1;
+  const leader=Object.entries(r.inv).filter(([,v])=>side*v>0).sort((a,b)=>side*(b[1]-a[1]))[0];
+  const extra=daily?`누적 ${pc(r.cum_s,3)}`:`${action} ${fN(r.amt/100,1)}억`;
   return `<article class="summary-row" title="${esc((r.reasons||[]).join(" / "))}">
     <span class="summary-rank">${i+1}.</span><span class="nm">${stockLink(r.t,r.n)}</span><span class="summary-return">${pc(r.r1)}</span>
     <span class="summary-metric">강도 ${pc(r.s,3)}</span><span class="summary-metric">연속 ${r.streak}${r.streak_more?"+":""}일</span>
-    <span class="summary-metric">${daily?"출현":"순매수"} ${daily?r.appear:r.buy_days}/${r.window}일</span><span class="summary-metric">${extra}</span>
-    <span class="summary-metric">${buyer?`${esc(buyer[0])} ${fN(buyer[1]/100,1)}억`:""}</span>
+    <span class="summary-metric">${daily?"출현":action} ${daily?r.appear:(sell?r.sell_days:r.buy_days)}/${r.window}일</span><span class="summary-metric">${extra}</span>
+    <span class="summary-metric">${leader?`${esc(leader[0])} ${fN(leader[1]/100,1)}억`:""}</span>
     <span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="code">${esc(r.sec||"미지정")}</span><span class="code">${fN(r.cap)}억</span></article>`;
 }
-function summaryContent(S,id,days){
-  const daily=days===1,missing=S.coverage.missing||[];
+function summaryContent(period,id,days,sell=false){
+  const S=sell?period.selling:period,action=sell?"순매도":"순매수",flow=sell?"유출":"유입";
+  if(!S)return '<div class="panel summary-strip">최신 요약 자료를 받아주세요.</div>';
+  const daily=days===1,missing=period.coverage.missing||[];
   const headline=missing.length?`${missing.join("·")} 미수집`:
-    S.sectors.length?`${S.sectors[0].name} ${S.sectors[0].buy}종목 유입`:`합산 순매수 ${S.counts.net_buy}종목`;
-  const detail=daily?"당일 강도 · 최근 10일 누적":"기간 합산강도 · 순매수 일수";
+    S.sectors.length?`${S.sectors[0].name} ${sell?S.sectors[0].sell:S.sectors[0].buy}종목 ${flow}`:`합산 ${action} ${sell?S.counts.net_sell:S.counts.net_buy}종목`;
+  const detail=daily?"당일 강도 · 최근 10일 누적":`기간 합산강도 · ${action} 일수`;
   const rule=daily?"당일 강도 40% · 금액 20% · 최근 10일 누적강도 20% · 연속 10% · 출현 10%":
-    "기간 강도 40% · 금액 20% · 순매수 일수 20% · 연속 10% · 출현 10%";
-  return `<div class="panel summary-strip" id="${id}Overview">${esc(headline)} · 코스피 ${pc(S.index.KOSPI?.r)} · 코스닥 ${pc(S.index.KOSDAQ?.r)} · 3기관 공통 ${S.counts.joint}개</div>
-    <div class="sh" id="${id}SectorHeading" style="margin-top:12px"><h3>관심 섹터</h3></div>
-    <div class="panel summary-lines">${summaryGrid(S.sectors.map(summarySectorCard),'<span class="empty">동반 유입 섹터 없음</span>')}</div>
-    <div class="sh" id="${id}StockHeading" style="margin-top:12px"><h3>관심 종목</h3><span class="meta">${detail} · ${S.stocks.length}종목</span></div>
-    <div class="panel summary-lines">${summaryGrid(S.stocks.map((r,i)=>summaryStockCard(r,i,daily)),'<span class="empty">관심 후보 없음</span>')}</div>
-    ${S.weak.length?`<div class="panel summary-strip" style="margin-top:10px">유출 · ${S.weak.map(r=>`${esc(r.name)} ${r.sell}/${r.n}개 · ${fN(r.amt/100,1)}억`).join(" / ")}</div>`:""}
+    `기간 강도 40% · 금액 20% · ${action} 일수 20% · 연속 10% · 출현 10%`;
+  const switcher=`<div class="seg" role="group" aria-label="${daily?"오늘":days+"일"} 수급 방향">
+    <button type="button" data-summary-side="buy" class="${sell?"":"on"}" aria-pressed="${!sell}">순매수</button>
+    <button type="button" data-summary-side="sell" class="${sell?"on":""}" aria-pressed="${sell}">순매도</button>
+  </div>`;
+  return `<div class="summary-overview">${switcher}<div class="panel summary-strip" id="${id}Overview">${esc(headline)} · 코스피 ${pc(period.index.KOSPI?.r)} · 코스닥 ${pc(period.index.KOSDAQ?.r)} · 3기관 공통 ${action} ${S.counts.joint}개</div></div>
+    <div class="sh" id="${id}SectorHeading" style="margin-top:12px"><h3>${sell?"유출 섹터":"관심 섹터"}</h3></div>
+    <div class="panel summary-lines">${summaryGrid(S.sectors.map(r=>summarySectorCard(r,sell,action)),`<span class="empty">동반 ${flow} 섹터 없음</span>`)}</div>
+    <div class="sh" id="${id}StockHeading" style="margin-top:12px"><h3>${sell?"순매도 종목":"관심 종목"}</h3><span class="meta">${detail} · ${S.stocks.length}종목</span></div>
+    <div class="panel summary-lines">${summaryGrid(S.stocks.map((r,i)=>summaryStockCard(r,i,daily,sell,action)),`<span class="empty">${action} 기준을 충족한 종목 없음</span>`)}</div>
     <details class="crit" style="margin-top:12px"><summary>요약 기준</summary>
-      <p>사모·연기금·투신의 ${daily?"당일":"최근 "+days+"거래일"} 순매수액을 매도분과 상계합니다. 합산 순매수 3,000만원 이상인 종목 중 각 지표의 상대 순위를 합쳐 최대 30개를 표시합니다. ${rule}.</p>
-      <p>강도는 순매수액을 선택일 시총으로 나눈 비율입니다. 출현은 세 기관 중 하나라도 순매수한 날이며, 연속은 선택일까지 합산 순매수가 이어진 일수입니다. ${daily?"연속은 최대 20일, 누적은 최근 10거래일까지 확인합니다.":"기간 내 수급이 모두 확인된 종목만 집계합니다. 순매수 일수는 합산 순매수가 양수인 날입니다. 등락은 일별 등락률을 복리로 계산합니다."}</p>
-      <p>관심 섹터는 3종목 이상, 구성 종목의 절반 이상이 순매수하고 섹터 합계가 양수인 곳입니다. 섹터 등락은 동일가중 평균이며 지수 대비는 종목별 소속 시장 기준입니다.</p>
+      <p>사모·연기금·투신 합산 ${action}액이 3,000만 원 이상인 종목끼리 비교합니다. 종합점수가 80점 이상인 종목을 최대 100개까지 표시합니다.</p>
+      <p>${rule}. 지표별 순위를 100점으로 환산해 가중평균합니다. ${sell?"순매도액이 클수록 금액 순위가 높고, 강도와 금액은 음수로 표시합니다.":""}</p>
+      <p>강도는 합산 순매수액을 선택일 시총으로 나눈 비율입니다. 출현은 한 기관이라도 ${action}한 날, 연속은 합산 ${action}가 선택일까지 이어진 일수입니다. ${daily?"연속은 최대 20일, 누적은 최근 10거래일까지 확인합니다.":"해당 기간 전체 수급을 확인한 종목만 집계합니다. "+action+" 일수는 세 기관 합계 기준입니다. 등락은 일별 등락률을 복리로 계산합니다."}</p>
+      <p>동반 ${flow} 섹터는 3종목 이상, 구성 종목의 절반 이상이 ${action}하고 섹터 전체도 ${action}한 곳입니다. 섹터 등락은 동일가중 평균이며 지수 대비는 종목별 소속 시장 기준입니다.</p>
     </details>`;
+}
+function summaryIsSell(days){return st.summarySide?.[days]==="sell"}
+function changeSummarySide(days,side){
+  if(!summaryIsOpen(days)||!["buy","sell"].includes(side)||summaryIsSell(days)===(side==="sell"))return;
+  const data=window.KD_SUMMARIES?.[st.D.date],period=days===1?data:data?.periods?.[days];
+  if(!period?.selling)return;
+  st.summarySide??={};
+  st.summarySide[days]=side;
+  const id=summaryId(days),body=$("#"+id+"Body");
+  body.innerHTML=summaryContent(period,id,days,summaryIsSell(days));
+  body.querySelector(`button[data-summary-side="${side}"]`)?.focus({preventScroll:true});
 }
 async function renderSummary(){
   syncSummaryDisclosure();
@@ -1249,7 +1270,7 @@ async function renderSummary(){
     for(const days of summaryDays.filter(summaryIsOpen)){
       const id=summaryId(days),S=days===1?data:data.periods?.[days];
       if(S?.start&&days>1)$("#"+id+"Meta").textContent=`${S.start.slice(5)} ~ ${date.slice(5)}`;
-      $("#"+id+"Body").innerHTML=S&&!S.reason?summaryContent(S,id,days):
+      $("#"+id+"Body").innerHTML=S&&!S.reason?summaryContent(S,id,days,summaryIsSell(days)):
         `<div class="panel summary-strip">${esc(S?.reason||"요약 자료를 새로고침해주세요.")}</div>`;
     }
   }catch(e){
@@ -2359,6 +2380,10 @@ new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attri
 bindFlowSearch();
 /* 요약 펼치기 */
 for(const days of summaryDays){
+  $("#"+summaryId(days)+"Body").onclick=e=>{
+    const button=e.target.closest("button[data-summary-side]");
+    if(button)changeSummarySide(days,button.dataset.summarySide);
+  };
   $("#"+summaryId(days)+"Toggle").onclick=async()=>{
     st.summaryOpen??={};
     st.summaryOpen[days]=!summaryIsOpen(days);
