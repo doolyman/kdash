@@ -119,6 +119,8 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .heat-scroll{height:clamp(320px,45vw,500px);overflow:auto;scrollbar-gutter:stable;background:var(--panel2)}
 .heat-stage{position:relative;isolation:isolate;min-width:0}
 .heat-tile{position:absolute;overflow:hidden;outline:1px solid var(--panel);outline-offset:-1px;color:#fff}
+.heat-rank{position:absolute;top:2px;left:2px;pointer-events:none;background:rgba(0,0,0,.64);color:#fff;border-radius:3px;padding:1px 2px;font:700 var(--rank-size)/1 sans-serif;font-variant-numeric:tabular-nums}
+.heat-detail .heat-rank{position:static;font-size:11px;padding:3px 5px}
 .heat-tile.selected{box-shadow:inset 0 0 0 2px #ffd36a}
 .heat-pick{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;color:inherit}
 .heat-pick:focus-visible{outline:3px solid #ffe28a;outline-offset:-3px}
@@ -134,7 +136,7 @@ section.sec[data-lazy="pending"] .ctrl{visibility:hidden}
 .heat-mini .heat-text{padding:2px;gap:1px;font-size:12px;overflow-wrap:anywhere}.heat-mini .heat-return{font-size:10px}.heat-mini .heat-strength{font-size:9px}
 .heat-tile .nm{display:block;width:100%;min-width:0;font-size:var(--heat-name-size,18px);line-height:1.2;white-space:normal;word-break:break-all;overflow:hidden;text-overflow:clip}
 .heat-tile .nm a{display:block;white-space:normal;word-break:break-all}
-.heat-tile .heat-text{padding:var(--heat-pad,3px);gap:1px}
+.heat-tile .heat-text{padding:var(--heat-top) var(--heat-pad) var(--heat-pad);gap:1px}
 .heat-auto-count .heat-scroll{height:clamp(420px,65vh,640px)}
 .heat-detail{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;padding:10px 12px;border-top:1px solid var(--line);min-height:58px}
 .heat-detail .nm{font-weight:700;font-size:18px}.heat-detail .code{font-size:11px}.heat-detail .heat-return{font-size:16px}.heat-detail .heat-strength{font-size:13px}
@@ -1680,6 +1682,10 @@ function clearStrengthMap(id){
   strengthMaps.get(id)?.observer?.disconnect();
   strengthMaps.delete(id);
 }
+// 각 표의 기본 순위를 사용한다. 면적 정렬, 확대 및 자동 표시 개수와 독립적이다.
+function strengthRankSize(rank,width,height){
+  return Math.max(1,Math.min(11,Math.floor((width-8)/(.64*String(rank).length)),Math.floor(height-6)));
+}
 function strengthFullNameFit(name,width,height,measure,maxSize=18){
   const chars=Array.from(String(name));
   for(let size=Math.min(maxSize,Math.floor(height/1.2));size>=12;size--){
@@ -1698,7 +1704,7 @@ function strengthAdaptiveRects(rows,width,height,measure){
   if(!candidates.length||!(width>0&&height>0))return [];
   const check=count=>{
     const subset=candidates.slice(0,count),rects=strengthRects(subset,width,height).map(r=>({...r,i:subset[r.i].index}));
-    return {rects,readable:rects.every(r=>strengthFullNameFit(rows[r.i].n,r.w-6,r.h-6,measure,12))};
+    return {rects,readable:rects.every(r=>strengthFullNameFit(rows[r.i].n,r.w-6,r.h-9-strengthRankSize(r.i+1,r.w,r.h),measure,12))};
   };
   // 100개는 탐색 시작점이다. 강도 비율을 바꾸지 않고 이름이 들어가는 개수를 찾는다.
   let count=Math.min(100,candidates.length),result=check(count),low=0,high=candidates.length+1,best=[];
@@ -1805,7 +1811,7 @@ function strengthCard(row,label,tile=false,displayName=row.n){
 function selectStrengthTile(model,index){
   const row=model.rows[index];if(!row)return;
   model.selected=row.t;
-  model.box.querySelector(".heat-detail").innerHTML=strengthCard(row,model.label);
+  model.box.querySelector(".heat-detail").innerHTML=`<span class="heat-rank">${index+1}위</span>`+strengthCard(row,model.label);
   const focusIndex=model.order.includes(index)?index:model.order[0];
   model.box.querySelectorAll(".heat-tile").forEach(tile=>{
     const selected=+tile.dataset.heatIndex===index;tile.classList.toggle("selected",selected);
@@ -1830,11 +1836,13 @@ function drawStrengthMap(model){
   stage.innerHTML=rects.map(rect=>{
     const r=model.rows[rect.i],dense=rect.w<110||rect.h<110,compact=rect.w<80||rect.h<100;
     const pad=rect.w<16||rect.h<16?0:rect.w<50||rect.h<40?1:compact||dense?2:4;
-    const fit=strengthTileName(r.n,rect.w-2*pad,rect.h-2*pad,measure,rect.w>=90&&rect.h>=100?76:20);
-    const size=fit?.size||9,space=rect.h-2*pad-(fit?.height||rect.h)-1;
+    const rank=rect.i+1,rankSize=strengthRankSize(rank,rect.w,rect.h);
+    const top=rankSize+6,available=rect.h-top-pad;
+    const fit=strengthTileName(r.n,rect.w-2*pad,available,measure,rect.w>=90&&rect.h>=100?76:20);
+    const size=fit?.size||9,space=available-(fit?.height||rect.h)-1;
     const content=!fit?"":space>=76&&rect.w>=90?strengthCard(r,model.label,true,fit.text):`<span class="nm">${stockLink(r.t,r.n,"namuh",fit.text).replace(/<a /g,'<a tabindex="-1" ')}</span>${space>=20?strengthFigures(r,model.label,true,space>=38):""}`;
-    const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${strengthMapValue(r)} · ${strengthReturnLabel(r.scoreDays)} ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
-    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size}px;--heat-pad:${pad}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
+    const name=`${rank}위 · ${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${strengthMapValue(r)} · ${strengthReturnLabel(r.scoreDays)} ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
+    return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size}px;--heat-pad:${pad}px;--heat-top:${top}px;--rank-size:${rankSize}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><span class="heat-rank" aria-hidden="true">${rank}</span><div class="heat-text">${content}</div></div>`;
   }).join("");
   if(!rects.length)stage.innerHTML=`<div class="heat-empty">${model.adaptive?"표시할 면적이 없거나 이름을 담을 공간이 부족합니다. 아래 표에서 확인하세요.":"강도가 0인 종목은 면적이 없습니다. 아래 목록에서 확인하세요."}</div>`;
   let selected=model.rows.findIndex(r=>r.t===model.selected);if(selected<0||(model.adaptive&&!model.order.includes(selected)))selected=model.order[0]??0;
@@ -1859,7 +1867,7 @@ function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",metr
   const mapName=scoreMap?"수급 강도맵":metric==="appearance"?"출현일수맵":metric==="days"?"연속일수맵":"강도맵";
   const areaLabel=metric==="strength"?"설정 강도":esc(label);
   const rankingLabel=metric==="appearance"?"출현일수 많은 종목부터":"강도 큰 종목부터";
-  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">${mapName} · <span class="heat-count">${clean.length}종목</span></summary><div class="heat-tools"><span>면적·작은 숫자: ${areaLabel}</span><span>색·큰 숫자: ${strengthReturnLabel(days)}</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">${adaptive?rankingLabel+" · 이름 가독성에 따라 개수 자동 조절 (100개 기준)":"작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다."}</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
+  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">${mapName} · <span class="heat-count">${clean.length}종목</span></summary><div class="heat-tools"><span>좌측 상단: 순위 · 면적·작은 숫자: ${areaLabel}</span><span>색·큰 숫자: ${strengthReturnLabel(days)}</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">${adaptive?rankingLabel+" · 이름 가독성에 따라 개수 자동 조절 (100개 기준)":"작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다."}</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
   box.querySelector(".heat-box").ontoggle=e=>{model.open=e.currentTarget.open;if(model.open)scheduleStrengthMaps()};
   box.onclick=e=>{
     if(e.target.closest("a"))return;
