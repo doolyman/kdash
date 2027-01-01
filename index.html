@@ -1263,6 +1263,7 @@ function summaryContent(period,id,days,sell=false){
   return `<div class="summary-overview">${switcher}<div class="panel summary-strip" id="${id}Overview">${esc(headline)} · 코스피 ${pc(period.index.KOSPI?.r)} · 코스닥 ${pc(period.index.KOSDAQ?.r)} · 3기관 공통 ${action} ${S.counts.joint}개</div></div>
     <div class="sh" id="${id}SectorHeading" style="margin-top:12px"><h3>${sell?"유출 섹터":"관심 섹터"}</h3></div>
     <div class="panel summary-lines">${summaryGrid(S.sectors.map(r=>summarySectorCard(r,sell,action)),`<span class="empty">동반 ${flow} 섹터 없음</span>`)}</div>
+    ${S.stocks.length?`<div class="strength-map" id="${id}Map"></div>`:""}
     <div class="sh" id="${id}StockHeading" style="margin-top:12px"><h3>${sell?"순매도 종목":"관심 종목"}</h3><span class="meta">${detail} · ${S.stocks.length}종목</span></div>
     <div class="panel summary-lines summary-stocks scroll-y" tabindex="0" role="region" aria-label="${action} 관심 종목">${summaryStockTable(S,id,daily,sell,action)}</div>
     <details class="crit" style="margin-top:12px"><summary>요약 기준</summary>
@@ -1273,6 +1274,21 @@ function summaryContent(period,id,days,sell=false){
     </details>`;
 }
 function summaryIsSell(days){return st.summarySide?.[days]==="sell"}
+function renderSummaryPeriod(period,days){
+  const id=summaryId(days),body=$("#"+id+"Body"),sell=summaryIsSell(days);
+  if(!period||period.reason){
+    clearStrengthMap(id+"Map");
+    body.innerHTML=`<div class="panel summary-strip">${esc(period?.reason||"요약 자료를 새로고침해주세요.")}</div>`;
+    return;
+  }
+  body.innerHTML=summaryContent(period,id,days,sell);
+  const stocks=(sell?period.selling:period)?.stocks;
+  if(!stocks?.length){clearStrengthMap(id+"Map");return}
+  renderStrengthMap(id+"Map",stocks,{
+    metric:"score",label:"종합점수",side:sell?"sell":"buy",days,
+    note:"관심 종목 순위에 사용한 종합점수에 비례"
+  });
+}
 function changeSummarySide(days,side){
   if(!summaryIsOpen(days)||!["buy","sell"].includes(side)||summaryIsSell(days)===(side==="sell"))return;
   const data=window.KD_SUMMARIES?.[st.D.date],period=days===1?data:data?.periods?.[days];
@@ -1280,7 +1296,7 @@ function changeSummarySide(days,side){
   st.summarySide??={};
   st.summarySide[days]=side;
   const id=summaryId(days),body=$("#"+id+"Body");
-  body.innerHTML=summaryContent(period,id,days,summaryIsSell(days));
+  renderSummaryPeriod(period,days);
   scheduleTableRows();
   body.querySelector(`button[data-summary-side="${side}"]`)?.focus({preventScroll:true});
 }
@@ -1293,6 +1309,7 @@ async function renderSummary(){
   for(const days of summaryDays){
     const id=summaryId(days);
     $("#"+id+"Meta").textContent=date;
+    if(!summaryIsOpen(days))clearStrengthMap(id+"Map");
     $("#"+id+"Body").innerHTML=summaryIsOpen(days)?"수급 요약 확인 중…":"";
   }
   if(!summaryIsOpen())return;
@@ -1304,8 +1321,7 @@ async function renderSummary(){
     for(const days of summaryDays.filter(summaryIsOpen)){
       const id=summaryId(days),S=days===1?data:data.periods?.[days];
       if(S?.start&&days>1)$("#"+id+"Meta").textContent=`${S.start.slice(5)} ~ ${date.slice(5)}`;
-      $("#"+id+"Body").innerHTML=S&&!S.reason?summaryContent(S,id,days,summaryIsSell(days)):
-        `<div class="panel summary-strip">${esc(S?.reason||"요약 자료를 새로고침해주세요.")}</div>`;
+      renderSummaryPeriod(S,days);
     }
     scheduleTableRows();
   }catch(e){
@@ -1660,6 +1676,10 @@ $("#bubCls").onclick=e=>{const b=e.target.closest("button");if(!b)return;const k
 
 /* ===== 강도 네모 시각화: 동일 설정의 표 자료를 재사용, 별도 다운로드 없음 ===== */
 const strengthMaps=new Map();let strengthMapFrame=null;
+function clearStrengthMap(id){
+  strengthMaps.get(id)?.observer?.disconnect();
+  strengthMaps.delete(id);
+}
 function strengthFullNameFit(name,width,height,measure,maxSize=18){
   const chars=Array.from(String(name));
   for(let size=Math.min(maxSize,Math.floor(height/1.2));size>=12;size--){
@@ -1761,13 +1781,22 @@ function strengthTileName(name,width,height,measure,reserve=0){
   }
   return chars.length?fit(chars[0],9,height):null;
 }
-function strengthMapRows(rows,dailyRows=[]){
+function strengthMapRows(rows,dailyRows=[],scoreDays=0){
   const returns=new Map(dailyRows.map(r=>[r.t,r.r1]));
-  return rows.map(r=>{const change=returns.has(r.t)?returns.get(r.t):r.r1;return {t:r.t,n:r.n||r.t,m:r.m,s:r.s!=null&&Number.isFinite(r.s)?r.s:null,days:Number.isFinite(r.days)?r.days:null,r1:Number.isFinite(change)?change:null,extra:r.extra||""}});
+  return rows.map(r=>{
+    const change=returns.has(r.t)?returns.get(r.t):r.r1;
+    const weight=scoreDays?r.score:r.s;
+    return {t:r.t,n:r.n||r.t,m:r.m,s:Number.isFinite(weight)?weight:null,days:Number.isFinite(r.days)?r.days:null,
+      scoreDays,r1:Number.isFinite(change)?change:null,extra:r.extra||""};
+  });
 }
-function strengthMapValue(row){return row.days!=null?`${fN(row.days)}일`:fP(row.s,4,false)}
+function strengthMapValue(row){
+  if(row.scoreDays)return row.s==null?"–":fN(row.s,2)+"점";
+  return row.days!=null?`${fN(row.days)}일`:fP(row.s,4,false);
+}
+function strengthReturnLabel(days){return days>1?days+"일 등락률":"당일 상승률"}
 function strengthFigures(row,label,tile=false,showStrength=true){
-  return `<div class="heat-metrics"><b class="heat-return${tile?"":" "+cls(row.r1)}" title="당일 상승률" aria-label="당일 상승률 ${fP(row.r1,2)}">${fP(row.r1,2)}</b>${showStrength?`<span class="heat-strength" title="${esc(label)}" aria-label="${esc(label)} ${strengthMapValue(row)}">${strengthMapValue(row)}</span>`:""}</div>`;
+  return `<div class="heat-metrics"><b class="heat-return${tile?"":" "+cls(row.r1)}" title="${strengthReturnLabel(row.scoreDays)}" aria-label="${strengthReturnLabel(row.scoreDays)} ${fP(row.r1,2)}">${fP(row.r1,2)}</b>${showStrength?`<span class="heat-strength" title="${esc(label)}" aria-label="${esc(label)} ${strengthMapValue(row)}">${strengthMapValue(row)}</span>`:""}</div>`;
 }
 function strengthCard(row,label,tile=false,displayName=row.n){
   const links=html=>tile?html.replace(/<a /g,'<a tabindex="-1" '):html;
@@ -1804,7 +1833,7 @@ function drawStrengthMap(model){
     const fit=strengthTileName(r.n,rect.w-2*pad,rect.h-2*pad,measure,rect.w>=90&&rect.h>=100?76:20);
     const size=fit?.size||9,space=rect.h-2*pad-(fit?.height||rect.h)-1;
     const content=!fit?"":space>=76&&rect.w>=90?strengthCard(r,model.label,true,fit.text):`<span class="nm">${stockLink(r.t,r.n,"namuh",fit.text).replace(/<a /g,'<a tabindex="-1" ')}</span>${space>=20?strengthFigures(r,model.label,true,space>=38):""}`;
-    const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${strengthMapValue(r)} · 당일 상승률 ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
+    const name=`${r.n} ${r.t} ${MK[r.m]||""} · ${model.label} ${strengthMapValue(r)} · ${strengthReturnLabel(r.scoreDays)} ${fP(r.r1,2)}${r.extra?" · "+r.extra:""}`;
     return `<div class="heat-tile${compact?" heat-mini":dense?" heat-dense":""}" data-heat-index="${rect.i}" style="left:${rect.x}px;top:${rect.y}px;width:${rect.w}px;height:${rect.h}px;background:${strengthTileColor(r.r1)};color:${strengthTileInk(r.r1)};--heat-name-size:${size}px;--heat-pad:${pad}px"><button type="button" class="heat-pick" data-heat-pick="${rect.i}" aria-label="${esc(name)}" title="${esc(name)}" tabindex="-1"></button><div class="heat-text">${content}</div></div>`;
   }).join("");
   if(!rects.length)stage.innerHTML=`<div class="heat-empty">${model.adaptive?"표시할 면적이 없거나 이름을 담을 공간이 부족합니다. 아래 표에서 확인하세요.":"강도가 0인 종목은 면적이 없습니다. 아래 목록에서 확인하세요."}</div>`;
@@ -1813,21 +1842,24 @@ function drawStrengthMap(model){
 }
 function scheduleStrengthMaps(){
   if(strengthMapFrame!==null)return;
-  strengthMapFrame=requestAnimationFrame(()=>{strengthMapFrame=null;for(const [id,model] of strengthMaps){if(!model.box.isConnected){model.observer?.disconnect();strengthMaps.delete(id)}else drawStrengthMap(model)}});
+  strengthMapFrame=requestAnimationFrame(()=>{strengthMapFrame=null;for(const [id,model] of strengthMaps){if(!model.box.isConnected){clearStrengthMap(id)}else drawStrengthMap(model)}});
 }
-function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",metric="strength",empty="조건에 맞는 종목이 없습니다."}={}){
+function renderStrengthMap(id,rows,{label="합산강도",side="buy",note="",metric="strength",days=1,empty="조건에 맞는 종목이 없습니다."}={}){
   const box=document.getElementById(id);if(!box)return;
   const old=strengthMaps.get(id);old?.observer?.disconnect();
-  const clean=strengthMapRows(rows,st.D?.daily_stocks?.rows||[]),adaptive=id==="appMap"||id==="cumMap";
+  // 요약의 r1은 표에 표시된 기간 등락률이다. 당일 시세로 덮어쓰지 않는다.
+  const scoreMap=metric==="score";
+  const clean=scoreMap?strengthMapRows(rows,[],days):strengthMapRows(rows,st.D?.daily_stocks?.rows||[]);
+  const adaptive=id==="appMap"||id==="cumMap";
   box.classList.toggle("heat-auto-count",adaptive);
   const model={box,rows:clean,label,side,adaptive,zoom:old?.zoom||1,selected:old?.selected,order:[],dirty:true};strengthMaps.set(id,model);
   const open=old?.open!==false;model.open=open;
   if(!clean.length){box.onclick=box.onkeydown=null;box.innerHTML=`<div class="heat-empty">${esc(empty)}</div>`;return}
   const zeros=clean.map((r,i)=>({...r,i})).filter(r=>r.s==null||r.s===0);
-  const mapName=metric==="appearance"?"출현일수맵":metric==="days"?"연속일수맵":"강도맵";
+  const mapName=scoreMap?"수급 강도맵":metric==="appearance"?"출현일수맵":metric==="days"?"연속일수맵":"강도맵";
   const areaLabel=metric==="strength"?"설정 강도":esc(label);
   const rankingLabel=metric==="appearance"?"출현일수 많은 종목부터":"강도 큰 종목부터";
-  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">${mapName} · <span class="heat-count">${clean.length}종목</span></summary><div class="heat-tools"><span>면적·작은 숫자: ${areaLabel}</span><span>색·큰 숫자: 당일 상승률</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">${adaptive?rankingLabel+" · 이름 가독성에 따라 개수 자동 조절 (100개 기준)":"작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다."}</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
+  box.innerHTML=`<details class="heat-box" ${open?"open":""}><summary title="${esc(note)}">${mapName} · <span class="heat-count">${clean.length}종목</span></summary><div class="heat-tools"><span>면적·작은 숫자: ${areaLabel}</span><span>색·큰 숫자: ${strengthReturnLabel(days)}</span><span>빨강 상승 · 파랑 하락 · 회색 보합/미확인</span><span class="heat-zoom"><span class="heat-scale">${model.zoom}배</span><button type="button" class="ib" data-heat-zoom="out" aria-label="강도맵 축소">−</button><button type="button" class="ib" data-heat-zoom="in" aria-label="강도맵 확대">＋</button><button type="button" class="ib" data-heat-zoom="reset">전체</button></span><span class="heat-note">${adaptive?rankingLabel+" · 이름 가독성에 따라 개수 자동 조절 (100개 기준)":"작은 칸을 누르면 아래에 종목 정보와 링크가 나옵니다."}</span></div><div class="heat-scroll"><div class="heat-stage" role="group" aria-label="${esc(label)}에 비례한 종목 네모"></div></div><div class="heat-detail" aria-live="polite" aria-atomic="true"></div>${zeros.length?`<details class="heat-zero"><summary>0%·미계산 ${zeros.length}종목</summary><div class="chips">${zeros.map(r=>`<button type="button" class="chip" data-heat-pick="${r.i}">${esc(r.n)} ${r.s==null?"–":"0%"}</button>`).join("")}</div></details>`:""}</details>`;
   box.querySelector(".heat-box").ontoggle=e=>{model.open=e.currentTarget.open;if(model.open)scheduleStrengthMaps()};
   box.onclick=e=>{
     if(e.target.closest("a"))return;
