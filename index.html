@@ -1209,11 +1209,12 @@ function summaryStockCard(r,i,daily,sell,action){
   const leader=Object.entries(r.inv).filter(([,v])=>side*v>0).sort((a,b)=>side*(b[1]-a[1]))[0];
   const extra=daily?`누적 ${pc(r.cum_s,3)}`:`${action} ${fN(r.amt/100,1)}억`;
   return `<article class="summary-row" title="${esc((r.reasons||[]).join(" / "))}">
-    <span class="summary-rank">${i+1}.</span><span class="nm">${stockLink(r.t,r.n)}</span><span class="summary-return">${pc(r.r1)}</span>
+    <span class="summary-rank">${i+1}.</span><span class="nm">${stockLink(r.t,r.n)}</span>
+    <span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="code">${fN(r.cap)}억</span>
+    <span class="summary-return">${pc(r.r1)}</span>
     <span class="summary-metric">강도 ${pc(r.s,3)}</span><span class="summary-metric">연속 ${r.streak}${r.streak_more?"+":""}일</span>
     <span class="summary-metric">${daily?"출현":action} ${daily?r.appear:(sell?r.sell_days:r.buy_days)}/${r.window}일</span><span class="summary-metric">${extra}</span>
-    <span class="summary-metric">${leader?`${esc(leader[0])} ${fN(leader[1]/100,1)}억`:""}</span>
-    <span class="code">${stockCodeLink(r.t,r.m,r.n)}</span><span class="code">${esc(r.sec||"미지정")}</span><span class="code">${fN(r.cap)}억</span></article>`;
+    <span class="summary-metric">${leader?`${esc(leader[0])} ${fN(leader[1]/100,1)}억`:""}</span></article>`;
 }
 function summaryContent(period,id,days,sell=false){
   const S=sell?period.selling:period,action=sell?"순매도":"순매수",flow=sell?"유출":"유입";
