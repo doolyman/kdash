@@ -182,6 +182,15 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .summary-section+.summary-section{margin-top:12px}
 .summary-section>.sh{flex-wrap:wrap}
 .summary-section>.sh .meta{white-space:nowrap}
+#captureBody .capture-info{font-size:12.5px;line-height:1.6;padding:10px 12px;margin:0 0 8px}
+.capture-info .crit{margin-top:6px}
+.capture-info .crit p{color:var(--muted);margin:6px 0}
+.capture-check{margin-top:5px;font-variant-numeric:tabular-nums}
+.capture-info h4{margin:10px 0 4px}
+.capture-info .scroll-x{max-width:100%;overflow-x:auto}
+.capture-results{white-space:nowrap;width:100%;font-variant-numeric:tabular-nums}
+.capture-results td,.capture-results th{padding:6px 9px;font-size:12px}
+#captureStocks .nm small{font-size:10px;font-weight:400}
 #stockSearch{margin-top:16px}
 #stockSearch .sh{align-items:center}
 #flowQuery{flex:1;min-width:0;font-size:16px;text-align:left;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
@@ -372,6 +381,10 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
   <!-- ================= 데이터 기반 요약 ================= -->
   <section class="sec" id="summary">
+    <div id="captureSection" class="summary-section">
+      <div class="sh"><h2>포착종목</h2><span class="meta" id="captureMeta"></span><button class="ib" id="captureToggle" type="button" aria-expanded="false" aria-controls="captureBody">펼치기</button></div>
+      <div id="captureBody" hidden></div>
+    </div>
     <div id="summarySection" class="summary-section">
     <div class="sh"><h2>오늘의 수급 요약</h2><span class="meta" id="summaryMeta"></span><button class="ib" id="summaryToggle" type="button" aria-expanded="false" aria-controls="summaryBody">펼치기</button></div>
       <div id="summaryBody" hidden></div>
@@ -1197,6 +1210,74 @@ function bindFlowSearch(){
 }
 
 /* ===== 요약: 펼친 경우에만 날짜별 작은 파일을 읽는다. ===== */
+/* 포착종목 */
+function captureReport(data,date){
+  const periods=(data.report||[]).filter(p=>p.exit<=date&&p.stats["포착"]?.n);
+  const last=periods[periods.length-1],x=last?.stats["포착"];
+  if(!x)return "";
+  const lines=periods.map(p=>{
+    const rows=["기본 수급","포착","포착+선행상승 제한","포착+지수 20일선 위","포착+두 조건"].map(key=>{
+      const r=p.stats[key];
+      if(!r?.n)return "";
+      return `<tr><td class="l">${esc(key)}</td><td>${r.n}</td><td>${r.double}건 (${fN(100*r.double/r.n,1)}%)</td><td>${fN(100*r.wins/r.n,1)}%</td><td>${pc(r.mean)}</td><td>${pc(r.median)}</td><td>${pc(r.worst)}</td><td>${r.skip}</td></tr>`;
+    }).join("");
+    return `<h4>신호 ${esc(p.from)} ~ ${esc(p.through)} · 결과 ${esc(p.exit)}까지</h4><div class="scroll-x"><table class="capture-results"><thead><tr><th class="l">조건</th><th>표본</th><th>기간 중 2배</th><th>60일 수익 비율</th><th>평균</th><th>중앙값</th><th>최저</th><th>제외</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join("");
+  return `<div class="capture-check">${esc(last.from)} ~ ${esc(last.through)} 신호 · ${x.n}건 중 60일 내 2배 ${x.double}건 · 60일 손실·보합 ${x.n-x.wins}건 · 중앙값 ${pc(x.median)}</div>
+    <details class="crit"><summary>백테스트 결과 · 조건별 비교</summary>
+      <p>보유 자료로 비교한 관찰 조건입니다. 신호 다음 거래일 시가에 진입해 60번째 거래일 종가에 평가했습니다. 2배는 그동안 종가 기준 수익률이 한 번이라도 +100%에 도달한 경우입니다. 비용은 왕복 ${fN(data.cost,2)}%p를 차감했습니다.</p>
+      ${lines}
+      <p>각 구간과 조건에서 같은 종목은 첫 신호 뒤 60거래일 동안 중복 집계하지 않았습니다. 시가·거래 정지, 시가가 전일 종가 대비 29.9% 이상 상승, 발행주식 수 급변 등으로 평가가 어려운 건은 제외했습니다. 제외된 종목에 따라 결과가 달라질 수 있습니다.</p>
+      <p>기본 수급은 합산강도 0.1% 이상에 정배열·돌파·거래대금 배수 제한을 풀어 비교한 결과입니다. 선행상승 제한은 직전 19거래일 상승폭 15% 이하, 지수 조건은 소속 시장 지수의 종가가 20일 평균을 웃도는 날입니다. 추가 조건은 첫 결과를 본 뒤 비교했습니다. 여러 종목의 보유 기간이 겹치며 각 수치는 신호별 수익률입니다.</p>
+    </details>`;
+}
+function captureTable(stocks){
+  if(!stocks.length)return '<p class="empty">오늘 조건을 모두 충족한 종목이 없습니다.</p>';
+  const labels=["순위","종목명","합산강도","거래대금","등락률","직전 고점 대비","순매수 주체","종가","5일선","20일선","종목코드","시장"];
+  const headers=labels.map((label,i)=>`<th scope="col"${[1,6,10,11].includes(i)?" data-text":""}${i===0?' aria-sort="ascending"':""}><button type="button">${label}</button></th>`).join("");
+  const rows=stocks.map((r,i)=>{
+    const [code,market]=stockCodeParts(r.t,r.m,r.n),gap=100*(r.c/r.high-1);
+    return `<tr class="summary-row"><td class="summary-rank">${i+1}.</td><td class="nm">${stockLink(r.t,r.n)}${r.repeat?' <small class="meta">재포착</small>':' <small class="meta">신규</small>'}</td>
+      <td data-sort="${r.s}">${pc(r.s,3)}</td><td data-sort="${r.tv}">${fN(r.tv,2)}배</td><td data-sort="${r.r}">${pc(r.r)}</td>
+      <td data-sort="${gap}">${pc(gap)}</td><td class="l">${esc(r.buyers.join("·"))}</td>
+      <td data-sort="${r.c}">${fN(r.c)}</td><td data-sort="${r.ma5}">${fN(r.ma5,1)}</td><td data-sort="${r.ma20}">${fN(r.ma20,1)}</td>
+      <td class="code">${code}</td><td class="code">${market}</td></tr>`;
+  }).join("");
+  return `<div class="panel summary-lines summary-stocks scroll-y" tabindex="0" role="region" aria-label="수급 돌파 포착종목"><table class="summary-grid" id="captureStocks" data-ranked><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function captureContent(data,date){
+  const day=data?.days?.[date];
+  if(!day||day.reason)return `<div class="panel summary-strip">${esc(day?.reason||"선택일 포착 자료가 없습니다.")}</div>`;
+  return `<div class="panel capture-info"><div>3기관 합산강도 ≥ 0.3% · 거래대금 ≥ 2배 · 20일 종가 고점 돌파 · 종가 &gt; 5일선 &gt; 20일선</div>
+    ${captureReport(data,date)}
+    <details class="crit"><summary>포착 기준 · 장 마감 후</summary>
+      <p>사모·연기금·투신 중 2곳 이상 순매수, 세 기관 순매수액 합계 ÷ 시총 ≥ 0.3%. 거래대금은 직전 20거래일 평균의 2배 이상, 종가는 직전 20거래일 최고 종가를 넘어야 합니다.</p>
+      <p>시총 500억 원 이상 · 거래대금 10억 원 이상 · 전일 종가 대비 3% 이상 25% 미만 상승 · 스팩 제외. 거래 정지나 가격 단절이 있는 구간은 건너뜁니다. 합산강도순으로 정렬하며 첫 신호에서 60거래일이 지나기 전에 다시 뜨면 재포착으로 표시합니다. 2026년 7월 1일부터 새로 셌습니다.</p>
+    </details></div>${captureTable(day.stocks)}`;
+}
+async function renderCapture(date){
+  const body=$("#captureBody"),meta=$("#captureMeta"),button=$("#captureToggle");
+  if(!body)return;
+  const open=!!st.captureOpen;
+  body.hidden=!open;
+  button.setAttribute("aria-expanded",String(open));
+  button.textContent=open?"접기":"펼치기";
+  meta.textContent=date+" · 수급 돌파";
+  if(!open){body.innerHTML="";return}
+  body.textContent="포착 자료 확인 중…";
+  try{
+    await sharedFile("capture.js");
+    if(st.D.date!==date||!st.captureOpen)return;
+    const data=window.KD_CAPTURE,stocks=data?.days?.[date]?.stocks;
+    if(stocks)meta.textContent=date+" · "+stocks.length+"종목 · 신규 "+stocks.filter(r=>!r.repeat).length;
+    body.innerHTML=captureContent(data,date);
+    applySorts();
+    scheduleTableRows();
+  }catch(e){
+    if(st.D.date===date&&st.captureOpen)body.textContent="포착 자료 로딩 실패 · 새로고침 후 다시 펼쳐주세요.";
+  }
+}
+
 const summaryDays=[1,5,20];
 function summaryId(days){return days===1?"summary":"summary"+days}
 function summaryIsOpen(days){
@@ -1305,6 +1386,7 @@ function changeSummarySide(days,side){
 async function renderSummary(){
   syncSummaryDisclosure();
   if(!st.D)return;
+  renderCapture(st.D.date);
   const date=st.D.date;
   const section=document.getElementById("summary");
   section.removeAttribute("data-lazy");section.querySelector(".lazy-notice")?.remove();
@@ -2404,7 +2486,7 @@ function setHeaderCompact(compact){
 function subnavItems(id){
   const stkWord=st.stkSide==="sell"?"매도":"매수";
   return ({
-    summary:[["summary","오늘의 수급 요약"],...(summaryIsOpen(1)?[["summarySectorHeading","관심 섹터"],["summaryStockHeading","관심 종목"]]:[]),
+    summary:[["summary","포착종목"],["summarySection","오늘의 수급 요약"],...(summaryIsOpen(1)?[["summarySectorHeading","관심 섹터"],["summaryStockHeading","관심 종목"]]:[]),
       ["summary5Section","5일 수급 요약"],["summary20Section","20일 수급 요약"],["stockSearch","종목 검색"]],
     market:[["market","시장 요약"],["marketIndex","지수 등락률"],["marketRisk","증시자금 위험도"],["marketTrade","거래대금 추이"],["marketFunds","증시자금 추이"]],
     sector:[["sector","섹터 순위"],["sectorTrend","섹터 추세"],["secTbl","섹터 순위표"],["sectorLeaders","주도섹터 트렌드"]],
@@ -2503,6 +2585,10 @@ new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attri
 
 bindFlowSearch();
 /* 요약 펼치기 */
+$("#captureToggle").onclick=()=>{
+  st.captureOpen=!st.captureOpen;
+  return renderCapture(st.D.date);
+};
 for(const days of summaryDays){
   $("#"+summaryId(days)+"Body").onclick=e=>{
     const button=e.target.closest("button[data-summary-side]");
