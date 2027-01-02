@@ -1219,13 +1219,13 @@ function captureReport(data,date){
     const rows=["기본 수급","포착","포착+선행상승 제한","포착+지수 20일선 위","포착+두 조건"].map(key=>{
       const r=p.stats[key];
       if(!r?.n)return "";
-      return `<tr><td class="l">${esc(key)}</td><td>${r.n}</td><td>${r.double}건 (${fN(100*r.double/r.n,1)}%)</td><td>${fN(100*r.wins/r.n,1)}%</td><td>${pc(r.mean)}</td><td>${pc(r.median)}</td><td>${pc(r.worst)}</td><td>${r.skip}</td></tr>`;
+      return `<tr><td class="l">${esc(key)}</td><td>${r.n}</td><td>${r.hits}건 (${fN(100*r.hits/r.n,1)}%)</td><td>${fN(100*r.wins/r.n,1)}%</td><td>${pc(r.mean)}</td><td>${pc(r.median)}</td><td>${pc(r.worst)}</td><td>${r.skip}</td></tr>`;
     }).join("");
-    return `<h4>신호 ${esc(p.from)} ~ ${esc(p.through)} · 결과 ${esc(p.exit)}까지</h4><div class="scroll-x"><table class="capture-results"><thead><tr><th class="l">조건</th><th>표본</th><th>기간 중 2배</th><th>60일 수익 비율</th><th>평균</th><th>중앙값</th><th>최저</th><th>제외</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<h4>신호 ${esc(p.from)} ~ ${esc(p.through)} · 결과 ${esc(p.exit)}까지</h4><div class="scroll-x"><table class="capture-results"><thead><tr><th class="l">조건</th><th>표본</th><th>기간 중 +${data.target}% 도달</th><th>60일 수익 비율</th><th>평균</th><th>중앙값</th><th>최저</th><th>제외</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join("");
-  return `<div class="capture-check">${esc(last.from)} ~ ${esc(last.through)} 신호 · ${x.n}건 중 60일 내 2배 ${x.double}건 · 60일 손실·보합 ${x.n-x.wins}건 · 중앙값 ${pc(x.median)}</div>
+  return `<div class="capture-check">${esc(last.from)} ~ ${esc(last.through)} 신호 · ${x.n}건 중 60일 내 +${data.target}% 도달 ${x.hits}건 (${fN(100*x.hits/x.n,1)}%) · 60일 손실·보합 ${x.n-x.wins}건 · 중앙값 ${pc(x.median)}</div>
     <details class="crit"><summary>백테스트 결과 · 조건별 비교</summary>
-      <p>보유 자료로 비교한 관찰 조건입니다. 신호 다음 거래일 시가에 진입해 60번째 거래일 종가에 평가했습니다. 2배는 그동안 종가 기준 수익률이 한 번이라도 +100%에 도달한 경우입니다. 비용은 왕복 ${fN(data.cost,2)}%p를 차감했습니다.</p>
+      <p>보유 자료로 비교한 관찰 조건입니다. 신호 다음 거래일 시가에 진입해 60번째 거래일 종가에 평가했습니다. 목표 도달은 보유 중 종가 기준 수익률이 한 번이라도 +${data.target}% 이상인 경우입니다. 비용은 왕복 ${fN(data.cost,2)}%p를 차감했습니다.</p>
       ${lines}
       <p>각 구간과 조건에서 같은 종목은 첫 신호 뒤 60거래일 동안 중복 집계하지 않았습니다. 시가·거래 정지, 시가가 전일 종가 대비 29.9% 이상 상승, 발행주식 수 급변 등으로 평가가 어려운 건은 제외했습니다. 제외된 종목에 따라 결과가 달라질 수 있습니다.</p>
       <p>기본 수급은 합산강도 0.1% 이상에 정배열·돌파·거래대금 배수 제한을 풀어 비교한 결과입니다. 선행상승 제한은 직전 19거래일 상승폭 15% 이하, 지수 조건은 소속 시장 지수의 종가가 20일 평균을 웃도는 날입니다. 추가 조건은 첫 결과를 본 뒤 비교했습니다. 여러 종목의 보유 기간이 겹치며 각 수치는 신호별 수익률입니다.</p>
